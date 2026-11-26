@@ -311,3 +311,15 @@
   white-space: pre;
   padding: 0 1rem;
 }
+
+/* Subtle, compositor-friendly entrance and interaction feedback. */
+.auth-card { border-color: rgba(165, 180, 252, 0.16); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.3); }
+@media (prefers-reduced-motion: no-preference) {
+  .auth-entrance { animation: auth-enter 450ms ease-out both; }
+  .auth-card { transition: border-color 180ms ease, box-shadow 180ms ease; }
+  .auth-card:focus-within { border-color: rgba(165, 180, 252, 0.35); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.3), 0 0 24px rgba(99, 102, 241, 0.08); }
+  @keyframes auth-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}

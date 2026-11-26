@@ -1,10 +1,11 @@
-import { exec } from "child_process";
+import { execFile } from "child_process";
 import { promisify } from "util";
 import { readFile, writeFile, mkdir, rm } from "fs/promises";
 import { existsSync } from "fs";
 import path from "path";
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
+const git = (args: string[], cwd?: string) => execFileAsync("git", args, { cwd, env: gitEnv() });
 
 export const log = (msg: string, id?: string) => {
   const ts = new Date().toISOString().split("T")[1]?.split(".")[0];
@@ -19,14 +20,23 @@ export async function cloneRepo(repoUrl: string, destDir: string): Promise<void>
   if (existsSync(destDir)) await rm(destDir, { recursive: true, force: true });
   await mkdir(destDir, { recursive: true });
 
+  const url = new URL(repoUrl);
+  if (url.protocol !== "https:" || url.hostname !== "github.com" || url.username || url.password || !/^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\.git)?\/?$/.test(url.pathname) || url.search || url.hash) {
+    throw new Error("Repository URL must be an HTTPS GitHub repository URL");
+  }
+  log(`Cloning ${url.origin}${url.pathname} → ${destDir}`);
   const token = process.env.GITHUB_TOKEN;
-  
-  const authedUrl = token
-    ? repoUrl.replace("https://", `https://${token}@`)
-    : repoUrl;
-
-  log(`Cloning ${repoUrl} → ${destDir}`);
-  await execAsync(`git clone --depth=1 "${authedUrl}" "${destDir}"`);
+  const env: NodeJS.ProcessEnv = gitEnv();
+  if (token) {
+    env.GIT_CONFIG_COUNT = "1";
+    env.GIT_CONFIG_KEY_0 = "http.https://github.com/.extraheader";
+    env.GIT_CONFIG_VALUE_0 = `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
+  }
+  try {
+    await execFileAsync("git", ["clone", "--depth=1", "--", url.toString(), destDir], { env });
+  } catch {
+    throw new Error("Git clone failed; check repository access and URL");
+  }
 }
 
 
@@ -43,12 +53,12 @@ export interface GitResult {
 
 export async function gitEnsureBranch(branch: string, repoDir: string): Promise<boolean> {
   try {
-    await execAsync(`git checkout -b "${branch}"`, { cwd: repoDir });
+    await git(["checkout", "-b", branch], repoDir);
     return true;
   } catch {
     
     try {
-      await execAsync(`git checkout "${branch}"`, { cwd: repoDir });
+      await git(["checkout", branch], repoDir);
       return true;
     } catch {
       return false;
@@ -72,12 +82,9 @@ export async function gitCommit(
 ): Promise<GitResult> {
   try {
     for (const fp of filePaths) {
-      await execAsync(`git add "${fp}"`, { cwd: repoDir });
+      await git(["add", "--", fp], repoDir);
     }
-    const { stdout } = await execAsync(`git commit -m "${message}"`, {
-      cwd: repoDir,
-      env: gitEnv(),
-    });
+    const { stdout } = await git(["commit", "-m", message], repoDir);
     return { success: true, message: stdout.trim() };
   } catch (error) {
     return { success: false, message: String(error) };
@@ -86,10 +93,7 @@ export async function gitCommit(
 
 export async function gitDiffHead(repoDir: string): Promise<string> {
   try {
-    const { stdout } = await execAsync(
-      "git show HEAD --no-color --unified=3",
-      { cwd: repoDir },
-    );
+    const { stdout } = await git(["show", "HEAD", "--no-color", "--unified=3"], repoDir);
     
     return stdout.length > 6000 ? stdout.slice(0, 6000) + "\n... (diff truncated)" : stdout;
   } catch {
@@ -99,7 +103,7 @@ export async function gitDiffHead(repoDir: string): Promise<string> {
 
 export async function gitLog(repoDir: string, n = 2): Promise<string> {
   try {
-    const { stdout } = await execAsync(`git log --oneline -n ${n}`, { cwd: repoDir });
+    const { stdout } = await git(["log", "--oneline", "-n", String(n)], repoDir);
     return stdout;
   } catch {
     return "";
@@ -108,7 +112,7 @@ export async function gitLog(repoDir: string, n = 2): Promise<string> {
 
 export async function gitRevert(commitHash: string, repoDir: string): Promise<GitResult> {
   try {
-    await execAsync(`git checkout ${commitHash} -- .`, { cwd: repoDir });
+    await git(["checkout", commitHash, "--", "."], repoDir);
     return { success: true, message: "Reverted" };
   } catch (error) {
     return { success: false, message: String(error) };
@@ -117,7 +121,7 @@ export async function gitRevert(commitHash: string, repoDir: string): Promise<Gi
 
 export async function gitCurrentBranch(repoDir: string): Promise<string> {
   try {
-    const { stdout } = await execAsync("git rev-parse --abbrev-ref HEAD", { cwd: repoDir });
+    const { stdout } = await git(["rev-parse", "--abbrev-ref", "HEAD"], repoDir);
     return stdout.trim();
   } catch {
     return "main";
@@ -130,15 +134,15 @@ export async function pushBranch(branch: string, repoDir: string): Promise<GitRe
     
     
     const token = process.env.GITHUB_TOKEN;
-    if (token) {
-      const { stdout } = await execAsync("git remote get-url origin", { cwd: repoDir });
-      const authedUrl = stdout.trim().replace(/^https:\/\/([^@]+@)?/, `https://${token}@`);
-      await execAsync(`git remote set-url origin "${authedUrl}"`, { cwd: repoDir });
-    }
-    await execAsync(`git push -u origin "${branch}"`, { cwd: repoDir });
+    if (!token) return { success: false, message: "GITHUB_TOKEN not set" };
+    const auth = Buffer.from(`x-access-token:${token}`).toString("base64");
+    await execFileAsync("git", ["push", "-u", "origin", branch], {
+      cwd: repoDir,
+      env: { ...gitEnv(), GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader", GIT_CONFIG_VALUE_0: `Authorization: Basic ${auth}` },
+    });
     return { success: true, message: "Pushed" };
   } catch (error) {
-    return { success: false, message: String(error) };
+    return { success: false, message: "Git push failed" };
   }
 }
 
@@ -165,7 +169,7 @@ export async function createGitHubPR(opts: {
   if (!pushResult.success) return { success: false, error: `Push failed: ${pushResult.message}` };
 
   
-  const { stdout } = await execAsync("git remote get-url origin", { cwd: opts.repoDir });
+  const { stdout } = await git(["remote", "get-url", "origin"], opts.repoDir);
   const remote = stdout.trim().replace(/^https:\/\/[^@]+@/, "https://"); 
   const match = remote.match(/github\.com[/:]([^/]+)\/(.+?)(?:\.git)?$/);
   if (!match) return { success: false, error: `Cannot parse GitHub repo from: ${remote}` };
@@ -286,7 +290,7 @@ export async function healthCheck(url: string, timeout = 5000): Promise<boolean>
 
 export async function pm2Restart(serviceName: string): Promise<boolean> {
   try {
-    await execAsync(`pm2 restart ${serviceName}`);
+    await execFileAsync("pm2", ["restart", serviceName]);
     return true;
   } catch {
     return false;

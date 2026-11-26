@@ -320,7 +320,7 @@ function ChartPanel({
               fontSize: "11px",
               color: "white",
             }}
-            formatter={(v: number | string) => [`${v}${unit}`, title]}
+            formatter={(v) => [`${v ?? "—"}${unit}`, title]}
           />
           <Area type="monotone" dataKey="value" stroke={color} fill={`url(#grad-${title})`} strokeWidth={2} />
         </AreaChart>

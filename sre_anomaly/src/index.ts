@@ -3,6 +3,7 @@ import { router } from "./routes";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth";
 import cors from "cors";
+import { generateTargetsFile } from "./utils/prometheus";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -23,4 +24,5 @@ app.use(router);
 
 app.listen(PORT, () => {
   console.log(`Server is running with Express on port ${PORT}...`);
+  void generateTargetsFile();
 });

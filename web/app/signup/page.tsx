@@ -50,7 +50,7 @@ export default function SignUpPage() {
             email: res.data.user.email,
             role: "admin",
           },
-          res.data.session?.token ?? "",
+          res.data.token ?? "",
         );
       }
       router.push("/dashboard");

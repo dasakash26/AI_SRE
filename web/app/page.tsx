@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signIn, signUp } from "@/lib/auth-client";
 import { useAppStore } from "@/lib/store";
-import { Particles } from "@/components/ui/particles";
 import { ShimmerButton } from "@/components/ui/shimmer-button";
 
 export default function SignInPage() {
@@ -39,7 +38,7 @@ export default function SignInPage() {
       if (res.data?.user) {
         setAuth(
           { id: res.data.user.id, name: res.data.user.name ?? email, email: res.data.user.email, role: "admin" },
-          res.data.session?.token ?? "",
+          res.data.token ?? "",
         );
       }
       router.push("/dashboard");
@@ -63,7 +62,7 @@ export default function SignInPage() {
       if (res.data?.user) {
         setAuth(
           { id: res.data.user.id, name: res.data.user.name ?? regName, email: res.data.user.email, role: "admin" },
-          res.data.session?.token ?? "",
+          res.data.token ?? "",
         );
       }
       router.push("/dashboard");
@@ -76,22 +75,11 @@ export default function SignInPage() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-[#09090b] overflow-hidden">
-      {/* Particle background */}
-      <Particles
-        className="absolute inset-0"
-        quantity={60}
-        color="#818cf8"
-        ease={80}
-        size={0.6}
-        staticity={40}
-        refresh
-      />
-
       {/* Gradient orbs */}
       <div className="absolute top-1/4 left-1/4 h-[400px] w-[400px] rounded-full bg-[#818cf8]/5 blur-[120px]" />
       <div className="absolute bottom-1/4 right-1/4 h-[300px] w-[300px] rounded-full bg-[#6366f1]/5 blur-[100px]" />
 
-      <div className="relative w-full max-w-[380px] px-4">
+      <div className="auth-entrance relative w-full max-w-[380px] px-4">
         {/* Logo */}
         <div className="mb-8 flex flex-col items-center gap-3">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl os-gradient shadow-lg shadow-[#818cf8]/20 animate-float">
@@ -104,7 +92,7 @@ export default function SignInPage() {
         </div>
 
         {/* Sign in form */}
-        <div className="rounded-xl p-6 glass-strong">
+        <div className="rounded-2xl p-6 glass-strong auth-card">
           <form onSubmit={handleSignIn} className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor="email" className="text-xs font-medium text-[#71717a]">Email</Label>
@@ -130,7 +118,7 @@ export default function SignInPage() {
             )}
 
             <ShimmerButton
-              className="w-full mt-1"
+              className="w-full mt-1" disabled={signInLoading}
               shimmerColor="#818cf8"
               shimmerSize="0.08em"
               background="linear-gradient(135deg, #818cf8, #6366f1, #4f46e5)"

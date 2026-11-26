@@ -138,7 +138,7 @@ export async function checkServiceForAnomalies(serviceId: string) {
     const patcherUrl = process.env.PATCHER_URL ?? 'http://localhost:4000';
     fetch(`${patcherUrl}/trigger`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${process.env.PATCHER_SECRET ?? ''}` },
       body: JSON.stringify({ incidentId: incident.id }),
     }).catch((err) => console.error('[Patcher] Trigger failed:', err));
 

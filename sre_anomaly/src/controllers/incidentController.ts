@@ -47,7 +47,7 @@ export class IncidentController {
         return;
       }
 
-      const incident = await IncidentService.createIncidentNoAuth({
+      const incident = await IncidentService.createIncident(res.locals.user.id, {
         serviceId,
         title,
         description,

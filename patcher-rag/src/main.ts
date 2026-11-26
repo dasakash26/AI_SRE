@@ -1,4 +1,5 @@
 import path from "path";
+import { realpath } from "node:fs/promises";
 import prisma from "../lib/db.js";
 import { VectorStore } from "./lib/storage.js";
 import { Retriever } from "./lib/retriever.js";
@@ -77,10 +78,11 @@ async function processIncident(incidentId: string): Promise<void> {
     return;
   }
 
-  await prisma.incident.update({
-    where: { id: incidentId },
+  const claimed = await prisma.incident.updateMany({
+    where: { id: incidentId, patchStatus: "PENDING" },
     data: { patchStatus: "PROCESSING" },
   });
+  if (claimed.count !== 1) return;
 
   const details = incident.details as Record<string, unknown> | null;
   const incidentReport = {
@@ -164,6 +166,12 @@ async function processIncident(incidentId: string): Promise<void> {
         return;
       }
 
+      const realTarget = await realpath(targetPath).catch(() => null);
+      const realClone = await realpath(cloneDir);
+      if (!realTarget || !realTarget.startsWith(realClone + path.sep)) {
+        await finish(incidentId, "failed", `Invalid patch path: ${patch.filePath}`);
+        return;
+      }
       const existing = await readFileContent(targetPath);
       if (existing === null) {
         log(`File not found: ${targetPath}`, incidentId);
@@ -193,8 +201,10 @@ async function processIncident(incidentId: string): Promise<void> {
       `fix(patcher): resolve ${incident.type} incident ${incidentId}`,
       cloneDir,
     );
-    if (!commitResult.success)
-      log(`git commit warning: ${commitResult.message}`, incidentId);
+    if (!commitResult.success) {
+      await finish(incidentId, "failed", `Commit failed: ${commitResult.message}`);
+      return;
+    }
 
     
     const healthy = await healthCheck(HEALTH_CHECK_URL);
@@ -261,7 +271,8 @@ async function processIncident(incidentId: string): Promise<void> {
     if (pr.success) {
       log(`PR: ${pr.url}`, incidentId);
     } else {
-      log(`PR failed (non-fatal): ${pr.error}`, incidentId);
+      await finish(incidentId, "failed", `PR failed: ${pr.error}`);
+      return;
     }
 
     await finish(incidentId, "completed");
@@ -334,6 +345,8 @@ async function initializeWithRetry(apiKey: string): Promise<void> {
 
 
 async function main() {
+  const secret = process.env.PATCHER_SECRET;
+  if (!secret) throw new Error("PATCHER_SECRET must be set");
   const apiKey = process.env.CEREBRAS_API_KEY;
   if (!apiKey) {
     console.error("CEREBRAS_API_KEY not set");
@@ -352,6 +365,7 @@ async function main() {
       },
       "/trigger": {
         POST: async (req: Request) => {
+          if (req.headers.get("authorization") !== `Bearer ${secret}`) return new Response("Unauthorized", { status: 401 });
           if (!ready)
             return new Response("Service starting, retry shortly", {
               status: 503,
@@ -374,6 +388,8 @@ async function main() {
       },
       "/retry/:id": {
         POST: async (req: Request) => {
+          if (req.headers.get("authorization") !== `Bearer ${secret}`) return new Response("Unauthorized", { status: 401 });
+          if (!ready) return new Response("Service starting", { status: 503 });
           const incidentId = (
             req as Request & { params: Record<string, string> }
           ).params["id"]!;

@@ -80,10 +80,12 @@ export async function fetchPrometheusMetrics(
     | "probe_http_status_code"
     | "probe_http_ssl"
     | "probe_http_content_length",
+  windowSeconds = 600,
+  stepSeconds = 15,
 ): Promise<[number, number][]> {
   const end = Math.floor(Date.now() / 1000);
-  const start = end - 600;
-  const step = 15;
+  const start = end - windowSeconds;
+  const step = stepSeconds;
 
   const query = `${metricName}{service_id="${serviceId}"}`;
   const url = new URL(`${PROMETHEUS_URL}/api/v1/query_range`);

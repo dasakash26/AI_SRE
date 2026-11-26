@@ -1,3 +1,5 @@
+> Deployment notes and known limitations: see [FREE_DEPLOYMENT.md](FREE_DEPLOYMENT.md).
+
 # AI SRE - Autonomous Incident Detection & Auto-Patching System
 
 ## Quick Summary

@@ -8,9 +8,9 @@ import { authMiddleware } from "../middleware/auth";
 
 const router = Router();
 
-router.post("/incidents", IncidentController.createIncident);
-
 router.use(authMiddleware);
+
+router.post("/incidents", IncidentController.createIncident);
 
 router.post("/services", ServiceController.addService);
 router.get("/services", ServiceController.listServices);
