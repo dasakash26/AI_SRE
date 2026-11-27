@@ -27,8 +27,19 @@ jobs:
       - name: Smoke test the frontend image
         if: matrix.service == 'web'
         run: |
-          docker run --rm -d --name ai-sre-web -p 127.0.0.1:3001:3001 ai-sre-web
-          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3001/ -o /dev/null
+          docker run -d --name ai-sre-web -p 127.0.0.1:3001:3001 ai-sre-web
+          trap 'docker rm -f ai-sre-web >/dev/null' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:3001/ -o /dev/null; then
+              exit 0
+            fi
+            if [ "$(docker inspect --format '{{.State.Running}}' ai-sre-web)" != true ]; then
+              break
+            fi
+            sleep 1
+          done
+          docker logs ai-sre-web
+          exit 1
 
   deploy:
     needs: build
