@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
 import {
   IconBrain,
   IconSparkles,
@@ -13,34 +12,28 @@ import {
   IconChartBar,
   IconCode,
 } from "@tabler/icons-react";
+import { useTimeAgo } from "@/hooks/use-time-ago";
 import { TopBar } from "@/components/top-bar";
 import { fetchRealIncidents, fetchRealAIActions, type BackendIncident, type AIAction } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import Link from "next/link";
 
-const container = {
-  hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { staggerChildren: 0.08 } },
-};
-const item = {
-  hidden: { opacity: 0, y: 12 },
-  show: { opacity: 1, y: 0 },
-};
-
 export default function InsightsPage() {
+  const timeAgo = useTimeAgo();
   const [incidents, setIncidents] = useState<BackendIncident[]>([]);
   const [actions, setActions] = useState<AIAction[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
-    async function load() {
-      const [inc, act] = await Promise.all([fetchRealIncidents(), fetchRealAIActions()]);
-      setIncidents(inc);
-      setActions(act);
-      setLoading(false);
-    }
-    load();
+    Promise.all([fetchRealIncidents(), fetchRealAIActions()])
+      .then(([incidents, actions]) => {
+        setIncidents(incidents);
+        setActions(actions);
+      })
+      .catch(() => setLoadError(true))
+      .finally(() => setLoading(false));
   }, []);
 
   const severityColors: Record<string, { color: string; bg: string }> = {
@@ -67,16 +60,6 @@ export default function InsightsPage() {
     }
   };
 
-  const timeAgo = (ts: string) => {
-    const diff = Date.now() - new Date(ts).getTime();
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return "just now";
-    if (mins < 60) return `${mins}m ago`;
-    const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours}h ago`;
-    return `${Math.floor(hours / 24)}d ago`;
-  };
-
   return (
     <>
       <TopBar
@@ -84,11 +67,10 @@ export default function InsightsPage() {
         subtitle="Anomaly detection and root cause analysis"
       />
 
-      <div className="p-6">
-        <motion.div
-          variants={container}
-          initial="hidden"
-          animate="show"
+      {loadError ? (
+        <p role="alert" className="p-6 text-sm text-[#f87171]">Could not load insights.</p>
+      ) : <div className="p-6">
+        <div
           className="space-y-6"
         >
           {/* Summary Cards */}
@@ -99,38 +81,38 @@ export default function InsightsPage() {
               ))
             ) : (
               <>
-                <motion.div variants={item}>
+                <div>
                   <InsightCard
                     label="Total Anomalies"
                     value={incidents.length.toString()}
                     icon={<IconTarget className="h-5 w-5" />}
                     color="#818cf8"
                   />
-                </motion.div>
-                <motion.div variants={item}>
+                </div>
+                <div>
                   <InsightCard
                     label="Critical Issues"
                     value={incidents.filter((i) => i.severity === "critical").length.toString()}
                     icon={<IconAlertTriangle className="h-5 w-5" />}
                     color="#f87171"
                   />
-                </motion.div>
-                <motion.div variants={item}>
+                </div>
+                <div>
                   <InsightCard
                     label="Auto-Resolved"
                     value={incidents.filter((i) => i.status === "resolved").length.toString()}
                     icon={<IconShieldCheck className="h-5 w-5" />}
                     color="#34d399"
                   />
-                </motion.div>
-                <motion.div variants={item}>
+                </div>
+                <div>
                   <InsightCard
                     label="AI Actions Today"
                     value={actions.length.toString()}
                     icon={<IconChartBar className="h-5 w-5" />}
                     color="#60a5fa"
                   />
-                </motion.div>
+                </div>
               </>
             )}
           </div>
@@ -138,8 +120,7 @@ export default function InsightsPage() {
           {/* Main Content Grid */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             {/* AI Actions Timeline */}
-            <motion.div
-              variants={item}
+            <div
               className="rounded-xl bg-[#111113] p-5 lg:col-span-1"
               style={{ border: '1px solid rgba(255, 255, 255, 0.06)' }}
             >
@@ -170,7 +151,7 @@ export default function InsightsPage() {
                         <p className="text-xs text-[#d4d4d8] line-clamp-2">
                           {action.message}
                         </p>
-                        <p className="mt-0.5 text-[10px] text-[#52525b]">
+                        <p className="mt-0.5 text-[10px] text-zinc-400">
                           {action.serviceName} · {timeAgo(action.timestamp)}
                         </p>
                       </div>
@@ -178,11 +159,10 @@ export default function InsightsPage() {
                   ))}
                 </div>
               )}
-            </motion.div>
+            </div>
 
             {/* Detected Anomalies */}
-            <motion.div
-              variants={item}
+            <div
               className="space-y-4 lg:col-span-2"
             >
               <div className="flex items-center justify-between">
@@ -215,7 +195,7 @@ export default function InsightsPage() {
                         </div>
                         <div>
                           <h4 className="text-sm font-semibold text-white">{inc.title}</h4>
-                          <p className="mt-0.5 text-xs text-[#52525b]">
+                          <p className="mt-0.5 text-xs text-zinc-400">
                             {inc.serviceName} · {timeAgo(inc.detectedAt)}
                           </p>
                         </div>
@@ -243,7 +223,7 @@ export default function InsightsPage() {
                       </div>
                     </div>
 
-                    <p className="mb-3 text-xs text-[#71717a]">{inc.description}</p>
+                    <p className="mb-3 text-xs text-zinc-400">{inc.description}</p>
 
                     {inc.aiAnalysis && (
                       <div className="mb-3 rounded-lg p-3" style={{ background: 'rgba(129, 140, 248, 0.05)', border: '1px solid rgba(129, 140, 248, 0.1)' }}>
@@ -259,7 +239,7 @@ export default function InsightsPage() {
                       {inc.rootCause && (
                         <div className="flex-1 mr-4">
                           <p className="text-[10px] font-semibold uppercase text-[#f87171]">Root Cause</p>
-                          <p className="mt-0.5 font-mono text-[11px] text-[#71717a] line-clamp-1">{inc.rootCause}</p>
+                          <p className="mt-0.5 font-mono text-[11px] text-zinc-400 line-clamp-1">{inc.rootCause}</p>
                         </div>
                       )}
                       {inc.confidence && (
@@ -295,10 +275,10 @@ export default function InsightsPage() {
                   </div>
                 ))
               )}
-            </motion.div>
+            </div>
           </div>
-        </motion.div>
-      </div>
+        </div>
+      </div>}
     </>
   );
 }
@@ -324,7 +304,7 @@ function InsightCard({
       />
       <div className="relative flex items-center justify-between">
         <div>
-          <p className="text-xs font-medium text-[#52525b]">{label}</p>
+          <p className="text-xs font-medium text-zinc-400">{label}</p>
           <p className="mt-1 font-heading text-2xl font-bold text-white">{value}</p>
         </div>
         <div

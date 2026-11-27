@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
 
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { cn } from "@/lib/utils";
-
-const geistMonoHeading = Geist_Mono({ subsets: ["latin"], variable: "--font-heading" });
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
-const fontMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
   title: "OpSmith — AI-Powered Operations Platform",
@@ -28,10 +25,9 @@ export default function RootLayout({
       suppressHydrationWarning
       className={cn(
         "antialiased dark",
-        fontMono.variable,
+        GeistMono.variable,
         "font-sans",
-        geist.variable,
-        geistMonoHeading.variable,
+        GeistSans.variable,
       )}
     >
       <body className="min-h-screen bg-background">

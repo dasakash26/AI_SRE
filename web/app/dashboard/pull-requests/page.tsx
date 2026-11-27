@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
 import {
   IconGitPullRequest,
   IconGitMerge,
@@ -10,6 +9,7 @@ import {
   IconX,
   IconEye,
 } from "@tabler/icons-react";
+import { useTimeAgo } from "@/hooks/use-time-ago";
 import { TopBar } from "@/components/top-bar";
 import { fetchRealIncidents, type BackendIncident } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
@@ -40,16 +40,8 @@ const statusConfig: Record<string, { color: string; bg: string; icon: React.Reac
   },
 };
 
-const container = {
-  hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { staggerChildren: 0.08 } },
-};
-const item = {
-  hidden: { opacity: 0, y: 12 },
-  show: { opacity: 1, y: 0 },
-};
-
 export default function PullRequestsPage() {
+  const timeAgo = useTimeAgo();
   const [prs, setPrs] = useState<BackendIncident[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | PRStatus>("all");
@@ -70,16 +62,6 @@ export default function PullRequestsPage() {
     investigating: prs.filter((p) => p.status === "investigating").length,
   };
 
-  const timeAgo = (ts: string) => {
-    const diff = Date.now() - new Date(ts).getTime();
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return "just now";
-    if (mins < 60) return `${mins}m ago`;
-    const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours}h ago`;
-    return `${Math.floor(hours / 24)}d ago`;
-  };
-
   return (
     <>
       <TopBar
@@ -88,14 +70,11 @@ export default function PullRequestsPage() {
       />
 
       <div className="p-6">
-        <motion.div
-          variants={container}
-          initial="hidden"
-          animate="show"
+        <div
           className="space-y-6"
         >
           {/* Filter pills */}
-          <motion.div variants={item} className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(["all", "open", "investigating", "resolved", "failed"] as const).map((f) => {
               const count = f === "all" ? prs.length : prs.filter((p) => p.status === f).length;
               const isActive = filter === f;
@@ -106,7 +85,7 @@ export default function PullRequestsPage() {
                   className={`flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition-all ${
                     isActive
                       ? "border-[#818cf8]/20 bg-[#818cf8]/10 text-[#a5b4fc]"
-                      : "border-[#27272a] bg-[#111113] text-[#71717a] hover:border-[#3f3f46] hover:text-white"
+                      : "border-[#27272a] bg-[#111113] text-zinc-400 hover:border-[#3f3f46] hover:text-white"
                   }`}
                 >
                   {f !== "all" && statusConfig[f] && (
@@ -116,7 +95,7 @@ export default function PullRequestsPage() {
                 </button>
               );
             })}
-          </motion.div>
+          </div>
 
           {/* PR List */}
           {loading ? (
@@ -126,7 +105,7 @@ export default function PullRequestsPage() {
               ))}
             </div>
           ) : filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-[#52525b]">
+            <div className="flex flex-col items-center justify-center py-20 text-zinc-400">
               <IconGitPullRequest className="mb-3 h-12 w-12 opacity-30" />
               <p className="text-lg font-medium text-white">No pull requests found</p>
               <p className="mt-1 text-sm">No AI-generated fixes match this filter</p>
@@ -135,7 +114,7 @@ export default function PullRequestsPage() {
             filtered.map((pr) => {
               const cfg = statusConfig[pr.status] ?? statusConfig.open;
               return (
-                <motion.div key={pr.id} variants={item}>
+                <div key={pr.id}>
                   <div className="rounded-xl bg-[#111113] p-5 transition-colors hover:bg-[#151517]"
                     style={{ border: '1px solid rgba(255, 255, 255, 0.06)' }}
                   >
@@ -149,12 +128,12 @@ export default function PullRequestsPage() {
                         </div>
                         <div>
                           <h3 className="text-sm font-semibold text-white">{pr.title}</h3>
-                          <p className="mt-0.5 text-xs text-[#52525b]">
+                          <p className="mt-0.5 text-xs text-zinc-400">
                             {pr.serviceName} · Detected {timeAgo(pr.detectedAt)}
                             {pr.resolvedAt && ` · Resolved ${timeAgo(pr.resolvedAt)}`}
                           </p>
                           {pr.description && (
-                            <p className="mt-1.5 text-xs text-[#71717a]">{pr.description}</p>
+                            <p className="mt-1.5 text-xs text-zinc-400">{pr.description}</p>
                           )}
                         </div>
                       </div>
@@ -180,11 +159,11 @@ export default function PullRequestsPage() {
                       </div>
                     )}
                   </div>
-                </motion.div>
+                </div>
               );
             })
           )}
-        </motion.div>
+        </div>
       </div>
     </>
   );

@@ -2,7 +2,6 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import { readFile, writeFile, mkdir, rm } from "fs/promises";
 import { existsSync } from "fs";
-import path from "path";
 
 const execFileAsync = promisify(execFile);
 const git = (args: string[], cwd?: string) => execFileAsync("git", args, { cwd, env: gitEnv() });
@@ -11,9 +10,6 @@ export const log = (msg: string, id?: string) => {
   const ts = new Date().toISOString().split("T")[1]?.split(".")[0];
   console.log(`[${ts}]${id ? ` [${id}]` : ""} ${msg}`);
 };
-
-
-
 
 export async function cloneRepo(repoUrl: string, destDir: string): Promise<void> {
   
@@ -39,12 +35,9 @@ export async function cloneRepo(repoUrl: string, destDir: string): Promise<void>
   }
 }
 
-
 export async function cleanupRepo(dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true });
 }
-
-
 
 export interface GitResult {
   success: boolean;
@@ -65,7 +58,6 @@ export async function gitEnsureBranch(branch: string, repoDir: string): Promise<
     }
   }
 }
-
 
 const gitEnv = () => ({
   ...process.env,
@@ -101,24 +93,6 @@ export async function gitDiffHead(repoDir: string): Promise<string> {
   }
 }
 
-export async function gitLog(repoDir: string, n = 2): Promise<string> {
-  try {
-    const { stdout } = await git(["log", "--oneline", "-n", String(n)], repoDir);
-    return stdout;
-  } catch {
-    return "";
-  }
-}
-
-export async function gitRevert(commitHash: string, repoDir: string): Promise<GitResult> {
-  try {
-    await git(["checkout", commitHash, "--", "."], repoDir);
-    return { success: true, message: "Reverted" };
-  } catch (error) {
-    return { success: false, message: String(error) };
-  }
-}
-
 export async function gitCurrentBranch(repoDir: string): Promise<string> {
   try {
     const { stdout } = await git(["rev-parse", "--abbrev-ref", "HEAD"], repoDir);
@@ -130,9 +104,7 @@ export async function gitCurrentBranch(repoDir: string): Promise<string> {
 
 export async function pushBranch(branch: string, repoDir: string): Promise<GitResult> {
   try {
-    
-    
-    
+
     const token = process.env.GITHUB_TOKEN;
     if (!token) return { success: false, message: "GITHUB_TOKEN not set" };
     const auth = Buffer.from(`x-access-token:${token}`).toString("base64");
@@ -145,8 +117,6 @@ export async function pushBranch(branch: string, repoDir: string): Promise<GitRe
     return { success: false, message: "Git push failed" };
   }
 }
-
-
 
 export interface PRResult {
   success: boolean;
@@ -164,18 +134,15 @@ export async function createGitHubPR(opts: {
   const token = process.env.GITHUB_TOKEN;
   if (!token) return { success: false, error: "GITHUB_TOKEN not set" };
 
-  
   const pushResult = await pushBranch(opts.branch, opts.repoDir);
   if (!pushResult.success) return { success: false, error: `Push failed: ${pushResult.message}` };
 
-  
   const { stdout } = await git(["remote", "get-url", "origin"], opts.repoDir);
   const remote = stdout.trim().replace(/^https:\/\/[^@]+@/, "https://"); 
   const match = remote.match(/github\.com[/:]([^/]+)\/(.+?)(?:\.git)?$/);
   if (!match) return { success: false, error: `Cannot parse GitHub repo from: ${remote}` };
   const [, owner, repo] = match;
 
-  
   const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls`, {
     method: "POST",
     headers: {
@@ -201,8 +168,6 @@ export async function createGitHubPR(opts: {
   return { success: true, url: data.html_url };
 }
 
-
-
 export async function readFileContent(filePath: string): Promise<string | null> {
   try {
     return await readFile(filePath, "utf-8");
@@ -210,18 +175,6 @@ export async function readFileContent(filePath: string): Promise<string | null> 
     return null;
   }
 }
-
-export async function writeFileContent(filePath: string, content: string): Promise<boolean> {
-  try {
-    const dir = path.dirname(filePath);
-    if (!existsSync(dir)) await mkdir(dir, { recursive: true });
-    await writeFile(filePath, content, "utf-8");
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 
 export async function replaceInFile(
   filePath: string,
@@ -233,7 +186,6 @@ export async function replaceInFile(
     return { success: false, linesAffected: 0, error: `File not found: ${filePath}` };
   }
 
-  
   const needle = content.includes(searchStr)
     ? searchStr
     : content.replace(/\r\n/g, "\n").includes(searchStr.replace(/\r\n/g, "\n"))
@@ -245,53 +197,16 @@ export async function replaceInFile(
   }
 
   const newContent = (needle === searchStr ? content : content.replace(/\r\n/g, "\n"))
-    .replace(needle, replaceStr);
+    .replace(needle, () => replaceStr);
 
   await writeFile(filePath, newContent, "utf-8");
   return { success: true, linesAffected: replaceStr.split("\n").length };
 }
 
-
-export async function searchInFile(
-  filePath: string,
-  pattern: string | RegExp,
-): Promise<Array<{ line: number; content: string; context: string[] }>> {
-  const content = await readFileContent(filePath);
-  if (!content) return [];
-  const lines = content.split("\n");
-  const regex =
-    pattern instanceof RegExp
-      ? pattern
-      : new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  return lines.flatMap((line, i) => {
-    if (!regex.test(line)) return [];
-    const start = Math.max(0, i - 2);
-    const end = Math.min(lines.length - 1, i + 2);
-    return [{ line: i + 1, content: line, context: lines.slice(start, end + 1) }];
-  });
-}
-
-
-
 export async function healthCheck(url: string, timeout = 5000): Promise<boolean> {
-  const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), timeout);
   try {
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(id);
+    const res = await fetch(url, { signal: AbortSignal.timeout(timeout) });
     return res.ok;
-  } catch {
-    clearTimeout(id);
-    return false;
-  }
-}
-
-
-
-export async function pm2Restart(serviceName: string): Promise<boolean> {
-  try {
-    await execFileAsync("pm2", ["restart", serviceName]);
-    return true;
   } catch {
     return false;
   }

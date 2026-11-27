@@ -1,10 +1,6 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { PrismaClient } from "./prisma-client";
-
-import { randomBytes } from "crypto";
-
-const prisma = new PrismaClient();
+import prisma from "../../lib/db";
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
@@ -12,6 +8,7 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
+    disableSignUp: process.env.DISABLE_SIGN_UP === "true",
   },
   trustedOrigins: [
     process.env.FRONTEND_URL || "http://localhost:3001",

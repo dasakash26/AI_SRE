@@ -14,11 +14,19 @@
     "@prisma/client": "^6.19.3",
     "@types/cors": "^2.8.19",
     "ai": "^6.0.145",
-    "better-auth": "^1.5.6",
+    "better-auth": "1.7.28",
     "bullmq": "^5.73.0",
     "cors": "^2.8.6",
-    "express": "^5.2.1",
+    "express": "^5.3.0",
     "ioredis": "^5.10.1",
-    "zod": "^4.3.6"
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "typecheck": "tsc --noEmit"
+  },
+  "overrides": {
+    "body-parser": "^2.4.0"
   }
 }

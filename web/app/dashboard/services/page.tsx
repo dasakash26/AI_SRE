@@ -12,13 +12,12 @@ import {
   IconAlertTriangle,
   IconExternalLink,
 } from "@tabler/icons-react";
+import { useTimeAgo } from "@/hooks/use-time-ago";
 import { TopBar } from "@/components/top-bar";
 import {
   fetchRealServices,
   fetchRealMetrics,
   addRealService,
-  type BackendService,
-  type ServiceMetrics,
 } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,14 +40,6 @@ const STATUS_LABEL: Record<ServiceStatus, string> = {
   unknown: "Unknown",
 };
 
-function timeAgo(ts: string) {
-  const diff = Date.now() - new Date(ts).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  return `${Math.floor(mins / 60)}h ago`;
-}
-
 interface EnrichedService {
   id: string;
   name: string;
@@ -61,6 +52,7 @@ interface EnrichedService {
 }
 
 export default function ServicesPage() {
+  const timeAgo = useTimeAgo();
   const [services, setServices] = useState<EnrichedService[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -68,49 +60,47 @@ export default function ServicesPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    loadServices();
-  }, []);
-
-  async function loadServices() {
-    setLoading(true);
-    setError("");
-    try {
-      const raw = await fetchRealServices();
-      const enriched = await Promise.all(
-        raw.map(async (svc): Promise<EnrichedService> => {
-          try {
-            const metrics = await fetchRealMetrics(svc.id);
-            return {
-              id: svc.id,
-              name: svc.name,
-              url_server: svc.url_server,
-              url_codebase: svc.url_codebase,
-              status: metrics.status,
-              uptime: metrics.uptime,
-              avgLatency: metrics.avgLatency,
-              lastChecked: metrics.lastChecked,
-            };
-          } catch {
-            return {
-              id: svc.id,
-              name: svc.name,
-              url_server: svc.url_server,
-              url_codebase: svc.url_codebase,
-              status: "unknown",
-              uptime: 0,
-              avgLatency: 0,
-              lastChecked: new Date().toISOString(),
-            };
-          }
-        }),
-      );
-      setServices(enriched);
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Failed to load services");
-    } finally {
-      setLoading(false);
+    async function loadServices() {
+      try {
+        const raw = await fetchRealServices();
+        const enriched = await Promise.all(
+          raw.map(async (svc): Promise<EnrichedService> => {
+            try {
+              const metrics = await fetchRealMetrics(svc.id);
+              return {
+                id: svc.id,
+                name: svc.name,
+                url_server: svc.url_server,
+                url_codebase: svc.url_codebase,
+                status: metrics.status,
+                uptime: metrics.uptime,
+                avgLatency: metrics.avgLatency,
+                lastChecked: metrics.lastChecked,
+              };
+            } catch {
+              return {
+                id: svc.id,
+                name: svc.name,
+                url_server: svc.url_server,
+                url_codebase: svc.url_codebase,
+                status: "unknown",
+                uptime: 0,
+                avgLatency: 0,
+                lastChecked: new Date().toISOString(),
+              };
+            }
+          }),
+        );
+        setServices(enriched);
+      } catch (e: unknown) {
+        setError(e instanceof Error ? e.message : "Failed to load services");
+      } finally {
+        setLoading(false);
+      }
     }
-  }
+
+    void loadServices();
+  }, []);
 
   const filtered = services.filter(
     (s) =>
@@ -134,7 +124,7 @@ export default function ServicesPage() {
 
       <div className="p-6">
         {/* Summary pills */}
-        <div className="mb-5 flex flex-wrap items-center gap-2 text-xs text-[#71717a]">
+        <div className="mb-5 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
           <span>{stats.total} total</span>
           <span className="text-[#27272a]">·</span>
           <span className="text-[#34d399]">{stats.healthy} healthy</span>
@@ -179,16 +169,16 @@ export default function ServicesPage() {
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="flex flex-col items-center py-20 text-[#52525b]">
+          <div className="flex flex-col items-center py-20 text-zinc-400">
             <IconServer className="mb-3 h-8 w-8 opacity-40" />
-            <p className="text-sm text-[#71717a]">No services found</p>
+            <p className="text-sm text-zinc-400">No services found</p>
             <p className="mt-1 text-xs">
               {search ? "Try a different search" : "Add your first service to get started"}
             </p>
           </div>
         ) : (
           <div className="overflow-hidden rounded-xl" style={{ border: '1px solid rgba(255, 255, 255, 0.06)' }}>
-            <div className="grid grid-cols-[1fr_120px_80px_80px_100px] bg-[#0c0c0e] px-4 py-2.5 text-[10px] font-medium uppercase tracking-wider text-[#52525b]"
+            <div className="grid grid-cols-[1fr_120px_80px_80px_100px] bg-[#0c0c0e] px-4 py-2.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400"
               style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.06)' }}
             >
               <span>Service</span>
@@ -222,7 +212,7 @@ export default function ServicesPage() {
                   <span className="text-xs text-[#a1a1aa]">
                     {svc.status === "unknown" ? "—" : `${svc.avgLatency}ms`}
                   </span>
-                  <div className="flex items-center gap-1 text-[10px] text-[#52525b]">
+                  <div className="flex items-center gap-1 text-[10px] text-zinc-400">
                     <IconClock className="h-3 w-3" />
                     {timeAgo(svc.lastChecked)}
                   </div>
@@ -294,7 +284,7 @@ function AddServiceModal({
           <h2 className="text-sm font-semibold text-white">Add service</h2>
           <button
             onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-[#52525b] hover:bg-[#18181b] hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 hover:bg-[#18181b] hover:text-white"
           >
             <IconX className="h-4 w-4" />
           </button>
@@ -302,7 +292,7 @@ function AddServiceModal({
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="space-y-1.5">
-            <Label className="text-xs text-[#71717a]">Service name</Label>
+            <Label className="text-xs text-zinc-400">Service name</Label>
             <Input
               placeholder="e.g. Payment-API"
               value={name}
@@ -312,7 +302,7 @@ function AddServiceModal({
             />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs text-[#71717a]">
+            <Label className="text-xs text-zinc-400">
               Server URL
               <span className="ml-1 text-[#3f3f46]">(health endpoint)</span>
             </Label>
@@ -325,7 +315,7 @@ function AddServiceModal({
             />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs text-[#71717a]">
+            <Label className="text-xs text-zinc-400">
               Codebase URL
               <span className="ml-1 text-[#3f3f46]">(optional, GitHub repo)</span>
             </Label>
@@ -348,7 +338,7 @@ function AddServiceModal({
             <Button
               type="button"
               onClick={onClose}
-              className="flex-1 border border-[#27272a] bg-transparent text-sm text-[#71717a] hover:bg-[#18181b] hover:text-white"
+              className="flex-1 border border-[#27272a] bg-transparent text-sm text-zinc-400 hover:bg-[#18181b] hover:text-white"
             >
               Cancel
             </Button>

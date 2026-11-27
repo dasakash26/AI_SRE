@@ -5,152 +5,92 @@ on:
     branches: [main]
   workflow_dispatch:
 
-env:
-  PROJECT_DIR: /home/ubuntu/AI_SRE
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-ec2
+  cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: 🚀 Deploy Backend & Frontend to EC2
+  build:
+    name: Build ${{ matrix.service }} image
     runs-on: ubuntu-latest
     timeout-minutes: 15
-
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [web, sre_anomaly, patcher-rag]
     steps:
-      # ── 1. Checkout (only for cache/context) ─────────────────────────
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - run: docker build --tag "ai-sre-${{ matrix.service }}" "${{ matrix.service }}"
+      - name: Smoke test the frontend image
+        if: matrix.service == 'web'
+        run: |
+          docker run --rm -d --name ai-sre-web -p 127.0.0.1:3001:3001 ai-sre-web
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3001/ -o /dev/null
 
-      # ── 2. Deploy via SSH ────────────────────────────────────────────
-      - name: Deploy to EC2
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RELEASE_SHA: ${{ github.sha }}
+      PROJECT_DIR: /home/ubuntu/AI_SRE
+      EC2_CONFIGURED: ${{ secrets.EC2_HOST != '' && secrets.EC2_USERNAME != '' && secrets.EC2_SSH_KEY != '' }}
+    steps:
+      - name: Report missing deployment configuration
+        if: env.EC2_CONFIGURED != 'true'
+        run: echo "EC2 deployment skipped because the SSH secrets are missing." >> "$GITHUB_STEP_SUMMARY"
+      - name: Deploy release
+        if: env.EC2_CONFIGURED == 'true'
         uses: appleboy/ssh-action@v1.2.2
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
           port: ${{ secrets.EC2_SSH_PORT || 22 }}
-          command_timeout: 12m
+          envs: RELEASE_SHA,PROJECT_DIR
+          command_timeout: 25m
           script: |
+            bash -se <<'DEPLOY'
             set -euo pipefail
 
-            echo "════════════════════════════════════════════"
-            echo "  🚀 AI SRE Deployment — $(date '+%Y-%m-%d %H:%M:%S')"
-            echo "════════════════════════════════════════════"
-
-            PROJECT_DIR="${{ env.PROJECT_DIR }}"
-
-            # ── Clone if first deploy (HTTP, no SSH needed) ────────────
             if [ ! -d "$PROJECT_DIR/.git" ]; then
-              echo "📂 First deploy — cloning repository..."
-              git clone https://github.com/Somnath-Chattaraj/AI_SRE.git "$PROJECT_DIR"
+              git clone --no-checkout https://github.com/Somnath-Chattaraj/AI_SRE.git "$PROJECT_DIR"
             fi
-
             cd "$PROJECT_DIR"
+            test -f .env || { echo "Create $PROJECT_DIR/.env before deploying"; exit 1; }
 
-            echo ""
-            echo "📦 Pulling latest code..."
-            git fetch origin main
-            git reset --hard origin/main
-
-            echo ""
-            echo "📄 Commit: $(git log -1 --oneline)"
-
-            # ── Verify .env exists ────────────────────────────────────
-            if [ ! -f .env ]; then
-              echo "❌ .env file not found at $PROJECT_DIR/.env"
-              exit 1
-            fi
-            echo "✅ .env file found"
-
-            # ── Stop old containers ───────────────────────────────────
-            echo ""
-            echo "🛑 Stopping existing containers..."
-            docker compose down --timeout 30 || true
-
-            # ── Cleanup unused images ─────────────────────────────────
-            echo ""
-            echo "🧹 Cleaning unused Docker images..."
-            docker image prune -f || true
-
-            # ── Build & start (backend + frontend only) ───────────────
-            echo ""
-            echo "🚀 Starting services..."
-            docker compose up -d --build
-
-            # ── Wait for startup ──────────────────────────────────────
-            echo ""
-            echo "⏳ Waiting 30s for services..."
-            sleep 30
-
-            # ── Health checks ─────────────────────────────────────────
-            echo ""
-            echo "🏥 Running health checks..."
-            FAILED=0
-
-            # Backend
-            if curl -sf --max-time 10 http://localhost:3000/health > /dev/null 2>&1; then
-              echo "  ✅ Backend (3000) — healthy"
-            else
-              echo "  ❌ Backend (3000) — unhealthy"
-              FAILED=$((FAILED+1))
+            previous="$(git rev-parse --verify HEAD 2>/dev/null || true)"
+            if [ ! -f docker-compose.yml ]; then
+              previous=""
             fi
 
-            # Frontend
-            if curl -sf --max-time 10 -o /dev/null http://localhost:3001; then
-              echo "  ✅ Frontend (3001) — healthy"
-            else
-              echo "  ❌ Frontend (3001) — unhealthy"
-              FAILED=$((FAILED+1))
-            fi
+            git fetch --no-tags origin "$RELEASE_SHA"
+            git checkout --detach --force FETCH_HEAD
+            test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
 
-            # ── Container status ──────────────────────────────────────
-            echo ""
-            echo "📋 Container status:"
-            docker compose ps
-
-            # ── Final result ──────────────────────────────────────────
-            echo ""
-            if [ "$FAILED" -gt 0 ]; then
-              echo "════════════════════════════════════════════"
-              echo "  ⚠️ Deployment completed with $FAILED failure(s)"
-              echo "  Run: docker compose logs -f --tail 100"
-              echo "════════════════════════════════════════════"
+            # Build before replacing the running containers.
+            if ! docker compose build; then
+              if [ -n "$previous" ]; then
+                git checkout --detach --force "$previous"
+              fi
               exit 1
             fi
 
-            PUBLIC_IP=$(curl -sf --max-time 5 ifconfig.me || echo "<EC2_IP>")
+            if docker compose up --wait --wait-timeout 180 --remove-orphans; then
+              docker compose ps
+              exit 0
+            fi
 
-            echo "════════════════════════════════════════════"
-            echo "  🎉 Deployment successful!"
-            echo ""
-            echo "  Frontend: http://$PUBLIC_IP:3001"
-            echo "  Backend:  http://$PUBLIC_IP:3000"
-            echo "════════════════════════════════════════════"
-
-      # ── 3. Rollback on failure ───────────────────────────────────────
-      - name: Rollback on failure
-        if: failure()
-        uses: appleboy/ssh-action@v1.2.2
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USERNAME }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          port: ${{ secrets.EC2_SSH_PORT || 22 }}
-          command_timeout: 10m
-          script: |
-            set -euo pipefail
-            cd ${{ env.PROJECT_DIR }}
-
-            echo "🔄 Rolling back to previous commit..."
-            PREV_COMMIT=$(git log --oneline -2 | tail -1 | awk '{print $1}')
-            git reset --hard "$PREV_COMMIT"
-
-            echo "🔨 Rebuilding previous version..."
-            docker compose down --timeout 10 || true
-            docker compose up -d --build
-
-            echo "⏳ Waiting 30s..."
-            sleep 30
-
-            echo "📋 Container status after rollback:"
             docker compose ps
-
-            echo "⚠️ Rollback complete"
+            docker compose logs --no-color --tail=60
+            if [ -n "$previous" ] && [ "$previous" != "$RELEASE_SHA" ]; then
+              echo "Restoring $previous"
+              git checkout --detach --force "$previous"
+              docker compose build
+              docker compose up --wait --wait-timeout 180 --remove-orphans
+            fi
+            exit 1
+            DEPLOY

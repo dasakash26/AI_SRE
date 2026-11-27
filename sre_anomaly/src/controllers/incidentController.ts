@@ -1,7 +1,17 @@
 import type { Request, Response } from "express";
 import { IncidentService } from "../services/incidentService";
+import { z } from "zod";
 
-function mapIncident(inc: any) {
+const createIncidentSchema = z.object({
+  serviceId: z.string().regex(/^[a-f0-9]{24}$/i),
+  title: z.string().trim().min(1),
+  description: z.string().optional(),
+  type: z.string().optional(),
+  severity: z.string().optional(),
+  details: z.record(z.string(), z.json()).optional(),
+});
+
+function mapIncident(inc: Awaited<ReturnType<typeof IncidentService.getAllIncidentsByUserId>>[number]) {
   const details = (inc.details ?? {}) as Record<string, unknown>;
   const confidence = typeof details.ai_confidence === "number"
     ? Math.round(details.ai_confidence * 100)
@@ -40,21 +50,13 @@ function mapIncident(inc: any) {
 export class IncidentController {
   static async createIncident(req: Request, res: Response) {
     try {
-      const { serviceId, title, description, type, severity, details } = req.body;
-
-      if (!serviceId || !title) {
-        res.status(400).json({ error: "serviceId and title are required" });
+      const input = createIncidentSchema.safeParse(req.body);
+      if (!input.success) {
+        res.status(400).json({ error: "Provide a valid service ID, title and incident fields" });
         return;
       }
 
-      const incident = await IncidentService.createIncident(res.locals.user.id, {
-        serviceId,
-        title,
-        description,
-        type,
-        severity,
-        details,
-      });
+      const incident = await IncidentService.createIncident(res.locals.user.id, input.data);
 
       if (!incident) {
         res.status(404).json({ error: "Service not found" });

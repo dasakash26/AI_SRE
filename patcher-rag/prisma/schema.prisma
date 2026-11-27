@@ -34,7 +34,7 @@ model Service {
 model MonitoringConfig {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   serviceId String   @unique @db.ObjectId
-  service   Service  @relation(fields: [serviceId], references: [id])
+  service   Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -49,7 +49,7 @@ model Incident {
   prUrl       String?
   serviceId   String   @db.ObjectId
   patchStatus String   @default("PENDING") // PENDING | PROCESSING | RESOLVED | FAILED
-  service     Service  @relation(fields: [serviceId], references: [id])
+  service     Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
@@ -60,7 +60,7 @@ model AnomalyLog {
   value     Float?
   raw_data  Json?
   serviceId String   @db.ObjectId
-  service   Service  @relation(fields: [serviceId], references: [id])
+  service   Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

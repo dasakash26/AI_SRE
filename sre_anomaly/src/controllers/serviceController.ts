@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { ServiceService } from "../services/serviceService";
 import { updatePrometheusTargets } from "../utils/prometheus";
+import { probeTarget } from "../utils/probe-target";
 
 export class ServiceController {
   static async addService(req: Request, res: Response) {
@@ -20,8 +21,13 @@ export class ServiceController {
 
       const serverUrl = url_server || endpoint;
 
-      if (!name || !serverUrl) {
+      if (typeof name !== "string" || !name.trim() || typeof serverUrl !== "string" || !serverUrl || typeof url_codebase !== "string") {
         res.status(400).json({ error: "Service name and server URL (url_server or endpoint) are required" });
+        return;
+      }
+
+      if (!probeTarget(serverUrl)) {
+        res.status(400).json({ error: "Service URL must use an approved HTTP or HTTPS origin" });
         return;
       }
 
@@ -32,8 +38,9 @@ export class ServiceController {
       await updatePrometheusTargets();
 
       res.status(201).json({ message: "Service added", service });
-    } catch (e: any) {
-      res.status(500).json({ error: "Failed to add service", details: e.message });
+    } catch (error) {
+      console.error("Failed to add service", error);
+      res.status(500).json({ error: "Failed to add service" });
     }
   }
 

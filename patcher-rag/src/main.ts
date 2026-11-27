@@ -9,12 +9,9 @@ import {
   cloneRepo,
   cleanupRepo,
   replaceInFile,
-  readFileContent,
   gitCommit,
   gitEnsureBranch,
   gitCurrentBranch,
-  gitLog,
-  gitRevert,
   gitDiffHead,
   healthCheck,
   createGitHubPR,
@@ -26,22 +23,8 @@ const HEALTH_CHECK_URL =
 const PORT = Number(process.env.PATCHER_PORT ?? 4000);
 const CLONE_BASE = process.env.CLONE_BASE ?? "/tmp/patcher";
 
-
-
 let patcher: Patcher | null = null;
 let ready = false;
-
-
-
-
-
-
-
-
-
-
-
-
 
 async function processIncident(incidentId: string): Promise<void> {
   if (!patcher) {
@@ -49,7 +32,6 @@ async function processIncident(incidentId: string): Promise<void> {
     return;
   }
 
-  
   const incident = await prisma.incident.findUnique({
     where: { id: incidentId },
   });
@@ -62,7 +44,6 @@ async function processIncident(incidentId: string): Promise<void> {
     return;
   }
 
-  
   const service = await prisma.service.findUnique({
     where: { id: incident.serviceId },
   });
@@ -103,9 +84,6 @@ async function processIncident(incidentId: string): Promise<void> {
     log(`Cloning ${repoUrl}`, incidentId);
     await cloneRepo(repoUrl, cloneDir);
 
-    
-    
-    
     const collectionName = `service-${incident.serviceId}`;
     const store = new VectorStore();
     await store.init(collectionName);
@@ -118,7 +96,6 @@ async function processIncident(incidentId: string): Promise<void> {
       return;
     }
 
-    
     const retriever = new Retriever(store);
     const { chunks } = await retriever.retrieve(incidentReport);
     log(`Retrieved ${chunks.length} chunks`, incidentId);
@@ -128,7 +105,6 @@ async function processIncident(incidentId: string): Promise<void> {
       return;
     }
 
-    
     const patchResult = await patcher.generatePatch(incidentReport, chunks);
     if (patchResult.analysis) log(`Analysis: ${patchResult.analysis}`, incidentId);
     if (!patchResult.success) {
@@ -141,7 +117,6 @@ async function processIncident(incidentId: string): Promise<void> {
       return;
     }
 
-    
     const baseBranch = await gitCurrentBranch(cloneDir);
     const patchBranch = `patch/${incidentId}`;
     if (!(await gitEnsureBranch(patchBranch, cloneDir))) {
@@ -149,53 +124,27 @@ async function processIncident(incidentId: string): Promise<void> {
       return;
     }
 
-    
     const appliedFiles: string[] = [];
+    const realClone = await realpath(cloneDir);
+
     for (const patch of patchResult.patches) {
-      
-      const targetPath = path.isAbsolute(patch.filePath)
-        ? patch.filePath
-        : path.join(cloneDir, patch.filePath);
-
-      
-      const resolvedTarget = path.resolve(targetPath);
-      const resolvedClone = path.resolve(cloneDir);
-      if (!resolvedTarget.startsWith(resolvedClone + path.sep)) {
-        log(`Security: path traversal blocked: ${patch.filePath}`, incidentId);
-        await finish(incidentId, "failed", `Invalid patch path: ${patch.filePath}`);
-        return;
-      }
-
+      const targetPath = path.resolve(cloneDir, patch.filePath);
       const realTarget = await realpath(targetPath).catch(() => null);
-      const realClone = await realpath(cloneDir);
-      if (!realTarget || !realTarget.startsWith(realClone + path.sep)) {
+      if (!realTarget || !realTarget.startsWith(realClone + path.sep) ||
+          path.relative(realClone, realTarget).split(path.sep).includes(".git")) {
         await finish(incidentId, "failed", `Invalid patch path: ${patch.filePath}`);
         return;
       }
-      const existing = await readFileContent(targetPath);
-      if (existing === null) {
-        log(`File not found: ${targetPath}`, incidentId);
-        await revertAll(appliedFiles, cloneDir, incidentId);
-        await finish(incidentId, "failed", `File not found: ${patch.filePath}`);
-        return;
-      }
 
-      log(`Patching ${patch.filePath}`, incidentId);
-      const result = await replaceInFile(
-        targetPath,
-        patch.search,
-        patch.replace,
-      );
+      const result = await replaceInFile(realTarget, patch.search, patch.replace);
       if (!result.success) {
         log(`replaceInFile failed: ${result.error}`, incidentId);
-        await revertAll(appliedFiles, cloneDir, incidentId);
         await finish(incidentId, "failed", result.error);
         return;
       }
-      appliedFiles.push(targetPath);
+      appliedFiles.push(realTarget);
     }
 
-    
     const commitResult = await gitCommit(
       appliedFiles,
       `fix(patcher): resolve ${incident.type} incident ${incidentId}`,
@@ -206,14 +155,11 @@ async function processIncident(incidentId: string): Promise<void> {
       return;
     }
 
-    
     const healthy = await healthCheck(HEALTH_CHECK_URL);
     log(`health_check=${healthy}`, incidentId);
 
-    
     const diff = await gitDiffHead(cloneDir);
 
-    
     const patchLines = patchResult.patches.map(
       (p) => `- \`${p.filePath}\` — ${p.rationale}`,
     );
@@ -243,13 +189,10 @@ async function processIncident(incidentId: string): Promise<void> {
         `**Model:** ${MODEL} | **Health check:** ${healthy ? "passed ✓" : "skipped / failed ✗"}`,
         "",
         "> Auto-generated by AI SRE patcher",
-      ]
-        .filter((l) => l !== null)
-        .join("\n"),
+      ].join("\n"),
       repoDir: cloneDir,
     });
 
-    
     const patchSummary = patchResult.patches.map((p) => ({
       filePath: p.filePath,
       rationale: p.rationale,
@@ -286,17 +229,6 @@ async function processIncident(incidentId: string): Promise<void> {
   }
 }
 
-async function revertAll(
-  files: string[],
-  repoDir: string,
-  _incidentId: string,
-): Promise<void> {
-  if (!files.length) return;
-  const history = await gitLog(repoDir, 2);
-  const prevCommit = history.split("\n")[1]?.split(" ")[0];
-  if (prevCommit) await gitRevert(prevCommit, repoDir);
-}
-
 async function finish(
   incidentId: string,
   status: "completed" | "failed",
@@ -309,8 +241,6 @@ async function finish(
   log(`${status}${error ? ` reason=${error}` : ""}`, incidentId);
 }
 
-
-
 async function initializeWithRetry(apiKey: string): Promise<void> {
   while (true) {
     try {
@@ -318,22 +248,15 @@ async function initializeWithRetry(apiKey: string): Promise<void> {
       
       const probe = new VectorStore();
       await probe.init("healthprobe");
+      const interrupted = await prisma.incident.updateMany({
+        where: { patchStatus: "PROCESSING" },
+        data: { patchStatus: "FAILED" },
+      });
+      if (interrupted.count) log(`Marked ${interrupted.count} interrupted incidents as FAILED`);
+
       patcher = new Patcher(apiKey);
       ready = true;
       log("Service fully initialized and ready");
-
-      
-      const stuck = await prisma.incident.findMany({
-        where: { patchStatus: "PROCESSING" },
-        select: { id: true },
-      });
-      for (const { id } of stuck) {
-        await prisma.incident.update({
-          where: { id },
-          data: { patchStatus: "PENDING" },
-        });
-      }
-      if (stuck.length) log(`Reset ${stuck.length} stuck incidents to PENDING`);
       break;
     } catch (err) {
       log(`Init failed, retrying in 5s: ${err}`);
@@ -342,18 +265,18 @@ async function initializeWithRetry(apiKey: string): Promise<void> {
   }
 }
 
-
-
-async function main() {
+function main() {
   const secret = process.env.PATCHER_SECRET;
-  if (!secret) throw new Error("PATCHER_SECRET must be set");
+  if (!secret) {
+    console.error("PATCHER_SECRET not set");
+    process.exit(1);
+  }
   const apiKey = process.env.CEREBRAS_API_KEY;
   if (!apiKey) {
     console.error("CEREBRAS_API_KEY not set");
     process.exit(1);
   }
 
-  
   Bun.serve({
     port: PORT,
     routes: {
@@ -376,9 +299,10 @@ async function main() {
           } catch {
             return new Response("Bad JSON", { status: 400 });
           }
-          const { incidentId } = body;
-          if (!incidentId)
-            return new Response("incidentId required", { status: 400 });
+          const incidentId = body?.incidentId;
+          if (typeof incidentId !== "string" || !/^[a-f0-9]{24}$/i.test(incidentId)) {
+            return new Response("Valid incidentId required", { status: 400 });
+          }
           log(`Trigger received`, incidentId);
           processIncident(incidentId).catch((err) =>
             log(`error=${err}`, incidentId),
@@ -387,16 +311,18 @@ async function main() {
         },
       },
       "/retry/:id": {
-        POST: async (req: Request) => {
+        POST: async (req) => {
           if (req.headers.get("authorization") !== `Bearer ${secret}`) return new Response("Unauthorized", { status: 401 });
           if (!ready) return new Response("Service starting", { status: 503 });
-          const incidentId = (
-            req as Request & { params: Record<string, string> }
-          ).params["id"]!;
-          await prisma.incident.update({
-            where: { id: incidentId },
+          const incidentId = req.params.id;
+          if (!/^[a-f0-9]{24}$/i.test(incidentId)) {
+            return new Response("Valid incidentId required", { status: 400 });
+          }
+          const reset = await prisma.incident.updateMany({
+            where: { id: incidentId, patchStatus: "FAILED" },
             data: { patchStatus: "PENDING" },
           });
+          if (!reset.count) return new Response("Incident is not eligible for retry", { status: 409 });
           processIncident(incidentId).catch((err) =>
             log(`retry_error=${err}`, incidentId),
           );
@@ -410,4 +336,4 @@ async function main() {
   initializeWithRetry(apiKey).catch(console.error);
 }
 
-main().catch(console.error);
+main();

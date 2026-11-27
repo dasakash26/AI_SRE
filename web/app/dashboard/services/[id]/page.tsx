@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { motion } from "framer-motion";
 import {
   IconArrowLeft,
   IconAlertTriangle,
@@ -120,9 +119,7 @@ export default function ServiceDetailPage() {
       <TopBar title={service.name} subtitle={service.url_server} />
 
       <div className="p-6">
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
+        <div
           className="space-y-6"
         >
           {/* Back + Status Header */}
@@ -130,7 +127,7 @@ export default function ServiceDetailPage() {
             <div className="flex items-center gap-4">
               <Link
                 href="/dashboard/services"
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#18181b] text-[#71717a] transition-colors hover:text-white"
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#18181b] text-zinc-400 transition-colors hover:text-white"
                 style={{ border: '1px solid rgba(255, 255, 255, 0.06)' }}
               >
                 <IconArrowLeft className="h-4 w-4" />
@@ -152,18 +149,18 @@ export default function ServiceDetailPage() {
                     {svcStatus.charAt(0).toUpperCase() + svcStatus.slice(1)}
                   </Badge>
                 </div>
-                <p className="mt-1 text-sm text-[#52525b]">{service.url_server}</p>
+                <p className="mt-1 text-sm text-zinc-400">{service.url_server}</p>
               </div>
             </div>
 
             <div className="hidden gap-6 lg:flex">
               <div className="text-center">
                 <p className="text-2xl font-bold text-white">{metrics?.uptime?.toFixed(1) ?? "—"}%</p>
-                <p className="text-[10px] text-[#52525b]">Uptime</p>
+                <p className="text-[10px] text-zinc-400">Uptime</p>
               </div>
               <div className="text-center">
                 <p className="text-2xl font-bold text-white">{metrics?.avgLatency ?? "—"}ms</p>
-                <p className="text-[10px] text-[#52525b]">Latency</p>
+                <p className="text-[10px] text-zinc-400">Latency</p>
               </div>
             </div>
           </div>
@@ -181,10 +178,8 @@ export default function ServiceDetailPage() {
                 }`}
               >
                 {activeTab === tab.id && (
-                  <motion.div
-                    layoutId="service-tab"
+                  <div
                     className="absolute inset-0 rounded-md bg-[#18181b]"
-                    transition={{ type: "spring", stiffness: 300, damping: 30 }}
                   />
                 )}
                 <span className="relative z-10">{tab.label}</span>
@@ -235,7 +230,7 @@ export default function ServiceDetailPage() {
                       )}
                       {inc.confidence && (
                         <div className="flex items-center gap-2">
-                          <span className="text-xs text-[#52525b]">Confidence:</span>
+                          <span className="text-xs text-zinc-400">Confidence:</span>
                           <div className="h-1.5 w-24 rounded-full bg-[#18181b]">
                             <div className="h-full rounded-full bg-[#818cf8]" style={{ width: `${inc.confidence}%` }} />
                           </div>
@@ -252,7 +247,7 @@ export default function ServiceDetailPage() {
           {activeTab === "incidents" && (
             <div className="space-y-4">
               {incidents.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-[#52525b]">
+                <div className="flex flex-col items-center justify-center py-12 text-zinc-400">
                   <IconCircleCheck className="mb-2 h-10 w-10 text-[#34d399]" />
                   <p className="text-sm text-white">No incidents — all clear!</p>
                 </div>
@@ -265,7 +260,7 @@ export default function ServiceDetailPage() {
           {activeTab === "fixes" && (
             <div className="space-y-4">
               {prsWithUrl.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-[#52525b]">
+                <div className="flex flex-col items-center justify-center py-12 text-zinc-400">
                   <IconGitPullRequest className="mb-2 h-10 w-10 opacity-30" />
                   <p className="text-sm text-white">No fixes generated yet</p>
                 </div>
@@ -278,7 +273,7 @@ export default function ServiceDetailPage() {
           {activeTab === "anomaly-logs" && (
             <div className="space-y-3">
               {anomalyLogs.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-[#52525b]">
+                <div className="flex flex-col items-center justify-center py-12 text-zinc-400">
                   <IconAlertTriangle className="mb-2 h-10 w-10 opacity-30" />
                   <p className="text-sm text-white">No anomaly logs yet</p>
                 </div>
@@ -287,7 +282,7 @@ export default function ServiceDetailPage() {
               )}
             </div>
           )}
-        </motion.div>
+        </div>
       </div>
     </>
   );
@@ -300,7 +295,7 @@ function ChartPanel({
 }) {
   return (
     <div className="rounded-xl bg-[#111113] p-4" style={{ border: '1px solid rgba(255, 255, 255, 0.06)' }}>
-      <h4 className="mb-3 text-xs font-semibold text-[#71717a]">{title}</h4>
+      <h4 className="mb-3 text-xs font-semibold text-zinc-400">{title}</h4>
       <ResponsiveContainer width="100%" height={160}>
         <AreaChart data={data}>
           <defs>
@@ -322,7 +317,7 @@ function ChartPanel({
             }}
             formatter={(v) => [`${v ?? "—"}${unit}`, title]}
           />
-          <Area type="monotone" dataKey="value" stroke={color} fill={`url(#grad-${title})`} strokeWidth={2} />
+          <Area isAnimationActive={false} type="monotone" dataKey="value" stroke={color} fill={`url(#grad-${title})`} strokeWidth={2} />
         </AreaChart>
       </ResponsiveContainer>
     </div>
@@ -347,7 +342,7 @@ function IncidentCard({ incident }: { incident: BackendIncident }) {
           />
           <div>
             <h4 className="text-sm font-semibold text-white">{incident.title}</h4>
-            <p className="mt-1 text-xs text-[#71717a]">{incident.description}</p>
+            <p className="mt-1 text-xs text-zinc-400">{incident.description}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -399,7 +394,7 @@ function FixCard({ incident }: { incident: BackendIncident }) {
           <div>
             <h4 className="text-sm font-semibold text-white">{incident.title}</h4>
             {incident.patchedAt && (
-              <p className="mt-0.5 text-[10px] text-[#52525b]">
+              <p className="mt-0.5 text-[10px] text-zinc-400">
                 Patched {new Date(incident.patchedAt).toLocaleString()}
                 {incident.patchModel && ` · ${incident.patchModel}`}
               </p>
@@ -423,14 +418,14 @@ function FixCard({ incident }: { incident: BackendIncident }) {
 
       {incident.patches && incident.patches.length > 0 && (
         <div className="mt-3">
-          <p className="mb-1.5 text-[10px] font-semibold uppercase text-[#52525b]">
+          <p className="mb-1.5 text-[10px] font-semibold uppercase text-zinc-400">
             Files Changed ({incident.patches.length})
           </p>
           <div className="space-y-1">
             {incident.patches.map((p, i) => (
               <div key={i} className="rounded-md bg-[#0c0c0e] px-3 py-2">
                 <p className="font-mono text-[11px] text-[#60a5fa]">{p.filePath}</p>
-                <p className="mt-0.5 text-[10px] text-[#52525b]">{p.rationale}</p>
+                <p className="mt-0.5 text-[10px] text-zinc-400">{p.rationale}</p>
               </div>
             ))}
           </div>
@@ -466,17 +461,17 @@ function AnomalyLogCard({ log }: { log: AnomalyLog }) {
           <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
           <span className="font-mono text-xs text-white">{log.metric}</span>
           {log.value !== null && (
-            <span className="text-[11px] text-[#52525b]">
+            <span className="text-[11px] text-zinc-400">
               = {log.metric === "probe_duration_seconds" ? `${(log.value * 1000).toFixed(0)}ms` : log.value}
             </span>
           )}
         </div>
-        <span className="text-[10px] text-[#52525b]">
+        <span className="text-[10px] text-zinc-400">
           {new Date(log.createdAt).toLocaleString()}
         </span>
       </div>
       {stats && (
-        <div className="mt-2 flex flex-wrap gap-3 text-[10px] text-[#71717a]">
+        <div className="mt-2 flex flex-wrap gap-3 text-[10px] text-zinc-400">
           {stats.mean !== undefined && <span>mean: {(stats.mean * 1000).toFixed(0)}ms</span>}
           {stats.stddev !== undefined && <span>σ: {(stats.stddev * 1000).toFixed(0)}ms</span>}
           {stats.zScore !== undefined && <span>z-score: {stats.zScore.toFixed(2)}σ</span>}

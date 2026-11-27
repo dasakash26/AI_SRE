@@ -1,28 +1,22 @@
-FROM oven/bun:1-debian
-
+FROM oven/bun:1.3.6-debian AS base
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN apt-get update && apt-get install -y git curl && rm -rf /var/lib/apt/lists/*
+FROM base AS generator
+COPY package.json bun.lock ./
+COPY prisma ./prisma
+RUN bun install --frozen-lockfile && bun run db:generate
 
-# Dependencies first (better layer caching)
-COPY patcher-rag/package.json patcher-rag/bun.lock patcher-rag/tsconfig.json ./
-
-# Prisma schema needed at generate time
-COPY patcher-rag/prisma ./prisma
-
-RUN bun install
-
-# Generate the Prisma MongoDB client into lib/prisma-client
-RUN bunx prisma generate --schema=./prisma/schema.prisma
-
-# Copy db.ts after generate so lib/prisma-client is not overwritten
-COPY patcher-rag/lib/db.ts ./lib/db.ts
-
-# Source code last
-COPY patcher-rag/src ./src
-
-ENV NODE_ENV=production
-
+FROM base AS runner
+ENV NODE_ENV=production TRANSFORMERS_CACHE=/tmp/transformers-cache
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY package.json bun.lock ./
+RUN bun install --production --frozen-lockfile
+COPY --from=generator /app/lib/prisma-client ./lib/prisma-client
+COPY lib/db.ts ./lib/db.ts
+COPY src ./src
+USER bun
 EXPOSE 4000
-
 CMD ["bun", "run", "src/main.ts"]

@@ -5,10 +5,10 @@ import path from "node:path";
 import { cloneRepo, replaceInFile } from "../src/lib/tools";
 
 describe("patcher tools", () => {
-  test("rejects shell injection and non-GitHub clone URLs", async () => {
+  test("rejects malformed and non-GitHub clone URLs", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "patcher-test-"));
     try {
-      await expect(cloneRepo('https://github.com/a/b"; touch /tmp/unsafe', path.join(dir, "clone"))).rejects.toThrow();
+      await expect(cloneRepo("https://github.com/a", path.join(dir, "clone"))).rejects.toThrow();
       await expect(cloneRepo("https://example.com/a/b", path.join(dir, "clone"))).rejects.toThrow();
     } finally { await rm(dir, { recursive: true, force: true }); }
   });

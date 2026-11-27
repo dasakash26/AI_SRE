@@ -1,43 +1,22 @@
-FROM oven/bun:1 AS base
+FROM oven/bun:1.3.6-debian AS package-manager
 
-# Install dependencies only when needed
-FROM base AS deps
+FROM node:24-bookworm-slim AS builder
 WORKDIR /app
-COPY package.json bun.lock* ./
+COPY --from=package-manager /usr/local/bin/bun /usr/local/bin/bun
+COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
-
-# Rebuild the source code only when needed
-FROM base AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# Next.js telemetry disable
 ENV NEXT_TELEMETRY_DISABLED=1
-ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_API_URL=http://localhost:3000
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
-RUN bun run build
+RUN node node_modules/next/dist/bin/next build
 
-# Production image, copy all the files and run next
-FROM base AS runner
+FROM node:24-bookworm-slim AS runner
 WORKDIR /app
-
-ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
-
-RUN groupadd -g 1001 nodejs
-RUN useradd -u 1001 -g nodejs -s /bin/sh -m nextjs
-
-# Copy the standalone build from builder
-COPY --from=builder /app/public ./public
-# Automatically leverage output traces to reduce image size
-# https://nextjs.org/docs/advanced-features/output-file-tracing
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-
-USER nextjs
-
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3001 HOSTNAME=0.0.0.0
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+USER node
 EXPOSE 3001
-ENV PORT=3001
-ENV HOSTNAME="0.0.0.0"
-
-CMD ["bun", "server.js"]
+CMD ["node", "server.js"]

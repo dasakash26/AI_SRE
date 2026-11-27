@@ -1,65 +1,39 @@
 import { promises as fs } from "node:fs";
 import prisma from "../../lib/db";
 import * as path from "node:path";
+import { probeTarget } from "./probe-target";
 
 const TARGETS_FILE =
   process.env.PROMETHEUS_TARGETS_FILE || "/etc/prometheus/targets/targets.json";
 const PROMETHEUS_URL = process.env.PROMETHEUS_URL || "http://prometheus:9090";
 
 
-export async function generateTargetsFile() {
-  try {
-    const services = await prisma.service.findMany();
+let targetWrite = Promise.resolve();
 
-    const targets = services.map((service) => ({
-      targets: [`${service.url_server.replace(/\/$/, "")}/health`],
-      labels: {
-        user_id: service.userId,
-        service_id: service.id,
-      },
-    }));
-
-    const dir = path.dirname(TARGETS_FILE);
-    await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(TARGETS_FILE, JSON.stringify(targets, null, 2));
-    console.log(
-      `[Prometheus] Generated ${TARGETS_FILE} with ${targets.length} targets.`,
-    );
-  } catch (err: any) {
-    console.error(
-      `[Prometheus] Failed to generate targets.json: ${err.message}`,
-    );
-  }
-}
-
-export async function reloadPrometheus() {
-  try {
-    const response = await fetch(`${PROMETHEUS_URL}/-/reload`, {
-      method: "POST",
+export function updatePrometheusTargets() {
+  targetWrite = targetWrite.then(async () => {
+    const services = await prisma.service.findMany({
+      select: { url_server: true, id: true, userId: true },
     });
-    if (!response.ok)
-      throw new Error(`Prometheus reload returned status ${response.status}`);
-    console.log("[Prometheus] Reloaded successfully.");
-  } catch (err: any) {
-    console.error(
-      `[Prometheus] Failed to reload. Retrying once... Error: ${err.message}`,
-    );
-    try {
-      const retryResponse = await fetch(`${PROMETHEUS_URL}/-/reload`, {
-        method: "POST",
-      });
-      if (!retryResponse.ok)
-        throw new Error(`Retry returned status ${retryResponse.status}`);
-      console.log("[Prometheus] Successfully reloaded on retry.");
-    } catch (retryErr: any) {
-      console.error(`[Prometheus] Retry also failed: ${retryErr.message}`);
-    }
-  }
-}
 
-export async function updatePrometheusTargets() {
-  await generateTargetsFile();
-  await reloadPrometheus();
+    const targets = services.flatMap((service) => {
+      const target = probeTarget(service.url_server);
+      return target ? [{
+        targets: [target],
+        labels: { user_id: service.userId, service_id: service.id },
+      }] : [];
+    });
+
+    const temporaryFile = `${TARGETS_FILE}.tmp`;
+    await fs.mkdir(path.dirname(TARGETS_FILE), { recursive: true });
+    await fs.writeFile(temporaryFile, JSON.stringify(targets, null, 2));
+    await fs.rename(temporaryFile, TARGETS_FILE);
+    if (targets.length < services.length) {
+      console.warn(`[Prometheus] Skipped ${services.length - targets.length} unapproved service URLs.`);
+    }
+  }).catch((error) => console.error("[Prometheus] Failed to publish probe targets:", error));
+
+  return targetWrite;
 }
 
 export interface PrometheusResult {
@@ -95,10 +69,7 @@ export async function fetchPrometheusMetrics(
   url.searchParams.set("step", step.toString());
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-    const response = await fetch(url.toString(), { signal: controller.signal });
-    clearTimeout(timeoutId);
+    const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
 
     if (!response.ok)
       throw new Error(`Prometheus responded with status ${response.status}`);

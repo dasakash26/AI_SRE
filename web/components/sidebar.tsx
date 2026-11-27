@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { usePathname, useRouter } from "next/navigation";
+import { signOut } from "@/lib/auth-client";
+import { useState } from "react";
 import {
   IconLayoutDashboard,
   IconServer,
@@ -30,15 +31,25 @@ const navItems = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const [signOutError, setSignOutError] = useState(false);
   const { sidebarCollapsed, toggleSidebar, setCommandPaletteOpen } = useAppStore();
+
+  async function handleSignOut() {
+    setSignOutError(false);
+    try {
+      const { error } = await signOut();
+      if (error) throw error;
+      router.replace("/");
+    } catch {
+      setSignOutError(true);
+    }
+  }
 
   return (
     <TooltipProvider delayDuration={0}>
-      <motion.aside
-        initial={false}
-        animate={{ width: sidebarCollapsed ? 72 : 240 }}
-        transition={{ duration: 0.2, ease: "easeInOut" }}
-        className="fixed left-0 top-0 z-40 flex h-screen flex-col bg-[#0c0c0e]"
+      <aside
+        className="dashboard-sidebar fixed left-0 top-0 z-40 flex h-screen flex-col bg-[#0c0c0e]"
         style={{ borderRight: '1px solid rgba(255, 255, 255, 0.06)' }}
       >
         {/* Logo */}
@@ -49,20 +60,14 @@ export function Sidebar() {
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg os-gradient">
             <IconHammer className="h-4 w-4 text-white" />
           </div>
-          <AnimatePresence>
-            {!sidebarCollapsed && (
-              <motion.div
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -10 }}
-                transition={{ duration: 0.15 }}
-                className="flex flex-col overflow-hidden"
-              >
-                <span className="text-sm font-bold tracking-[-0.02em] text-white">OpSmith</span>
-                <span className="text-[10px] font-mono tracking-wider text-[#52525b]">operations platform</span>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {!sidebarCollapsed && (
+            <div
+              className="route-enter flex flex-col overflow-hidden"
+            >
+              <span className="text-sm font-bold tracking-[-0.02em] text-white">OpSmith</span>
+              <span className="text-[10px] font-mono tracking-wider text-zinc-400">operations platform</span>
+            </div>
+          )}
         </div>
 
         {/* Search */}
@@ -72,7 +77,7 @@ export function Sidebar() {
               <button
                 onClick={() => setCommandPaletteOpen(true)}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[#52525b] transition-all bg-[#111113] hover:text-[#a1a1aa] hover:bg-[#18181b]",
+                  "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-zinc-400 transition-all bg-[#111113] hover:text-zinc-200 hover:bg-[#18181b]",
                   sidebarCollapsed && "justify-center px-0",
                 )}
                 style={{ border: '1px solid rgba(255, 255, 255, 0.06)' }}
@@ -114,15 +119,13 @@ export function Sidebar() {
                       "group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200",
                       isActive
                         ? "bg-[#818cf8]/10 text-[#818cf8]"
-                        : "text-[#52525b] hover:bg-[#18181b] hover:text-[#a1a1aa]",
+                        : "text-[#52525b] hover:bg-[#18181b] hover:text-zinc-200",
                       sidebarCollapsed && "justify-center px-0",
                     )}
                   >
                     {isActive && (
-                      <motion.div
-                        layoutId="sidebar-active"
+                      <div
                         className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-r-full bg-[#818cf8]"
-                        transition={{ type: "spring", stiffness: 300, damping: 30 }}
                       />
                     )}
                     <item.icon className="h-[18px] w-[18px] shrink-0" />
@@ -148,7 +151,7 @@ export function Sidebar() {
               <Link
                 href="/dashboard"
                 className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-[#52525b] transition-colors hover:text-[#a1a1aa] hover:bg-[#18181b]",
+                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-zinc-400 transition-colors hover:text-zinc-200 hover:bg-[#18181b]",
                   sidebarCollapsed && "justify-center px-0",
                 )}
               >
@@ -163,16 +166,18 @@ export function Sidebar() {
 
           <Tooltip>
             <TooltipTrigger asChild>
-              <Link
-                href="/"
+              <button
+                type="button"
+                onClick={handleSignOut}
+                aria-label="Sign out"
                 className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-[#52525b] transition-colors hover:text-[#f87171] hover:bg-[#f87171]/5",
+                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-zinc-400 transition-colors hover:text-[#f87171] hover:bg-[#f87171]/5",
                   sidebarCollapsed && "justify-center px-0",
                 )}
               >
                 <IconLogout className="h-[18px] w-[18px] shrink-0" />
                 {!sidebarCollapsed && <span>Sign Out</span>}
-              </Link>
+              </button>
             </TooltipTrigger>
             {sidebarCollapsed && (
               <TooltipContent side="right"><p>Sign Out</p></TooltipContent>
@@ -180,10 +185,14 @@ export function Sidebar() {
           </Tooltip>
         </div>
 
+        {signOutError && (
+          <p role="alert" className="px-3 pb-3 text-xs text-[#f87171]">Sign out failed</p>
+        )}
+
         {/* Collapse Toggle */}
         <button
           onClick={toggleSidebar}
-          className="absolute -right-3 top-20 z-50 flex h-6 w-6 items-center justify-center rounded-full bg-[#18181b] text-[#52525b] shadow-lg transition-colors hover:bg-[#27272a] hover:text-[#a1a1aa]"
+          className="absolute -right-3 top-20 z-50 flex h-6 w-6 items-center justify-center rounded-full bg-[#18181b] text-zinc-400 shadow-lg transition-colors hover:bg-[#27272a] hover:text-zinc-200"
           style={{ border: '1px solid rgba(255, 255, 255, 0.08)' }}
         >
           {sidebarCollapsed ? (
@@ -192,7 +201,7 @@ export function Sidebar() {
             <IconChevronLeft className="h-3 w-3" />
           )}
         </button>
-      </motion.aside>
+      </aside>
     </TooltipProvider>
   );
 }

@@ -15,6 +15,7 @@ import {
   IconTrendingUp,
   IconHeartbeat,
 } from "@tabler/icons-react";
+import { useTimeAgo } from "@/hooks/use-time-ago";
 import { TopBar } from "@/components/top-bar";
 import {
   fetchRealServices,
@@ -51,9 +52,6 @@ import {
 } from "recharts";
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { MagicCard } from "@/components/ui/magic-card";
-import { NumberTicker } from "@/components/ui/number-ticker";
-import { BorderBeam } from "@/components/ui/border-beam";
 
 const STATUS_CODE: Record<string, { code: string; bg: string; text: string; dot: string }> = {
   healthy: {
@@ -82,16 +80,6 @@ const STATUS_CODE: Record<string, { code: string; bg: string; text: string; dot:
   },
 };
 
-function timeAgo(ts: string) {
-  const diff = Date.now() - new Date(ts).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const h = Math.floor(mins / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
-}
-
 const aiActionIcon = (type: string) => {
   const cls = "h-4 w-4";
   switch (type) {
@@ -113,6 +101,7 @@ interface ServiceRow {
 }
 
 export default function DashboardPage() {
+  const timeAgo = useTimeAgo();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [services, setServices] = useState<ServiceRow[]>([]);
   const [actions, setActions] = useState<AIAction[]>([]);
@@ -120,81 +109,80 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    load();
-  }, []);
+    async function load() {
 
-  async function load() {
-    setLoading(true);
+      try {
+        const [raw, actionsData] = await Promise.all([
+          fetchRealServices(),
+          fetchRealAIActions(),
+        ]);
+        setActions(actionsData);
 
-    try {
-      const [raw, actionsData] = await Promise.all([
-        fetchRealServices(),
-        fetchRealAIActions(),
-      ]);
-      setActions(actionsData);
-
-      const metricsList = await Promise.allSettled(
-        raw.map((s) => fetchRealMetrics(s.id)),
-      );
-
-      const rows: ServiceRow[] = raw.map((svc, i) => {
-        const m = metricsList[i];
-        const metrics: Partial<ServiceMetrics> =
-          m.status === "fulfilled" ? m.value : {};
-        return {
-          id: svc.id,
-          name: svc.name,
-          status: metrics.status ?? "unknown",
-          uptime: metrics.uptime ?? 0,
-          avgLatency: metrics.avgLatency ?? 0,
-        };
-      });
-
-      setServices(rows);
-
-      const colors = ["#818cf8", "#6366f1", "#a5b4fc", "#a1a1aa"];
-      const series: LatencySeries[] = metricsList
-        .map((m, i) => {
-          if (m.status !== "fulfilled") return null;
-          const ts = m.value.timeSeries?.latency;
-          if (!ts || ts.length === 0) return null;
-          return {
-            label: raw[i].name,
-            color: colors[i % colors.length],
-            data: ts,
-          };
-        })
-        .filter((s): s is LatencySeries => s !== null);
-      setLatencyData(series);
-
-      if (rows.length > 0) {
-        const healthy = rows.filter((s) => s.status === "healthy").length;
-        const warning = rows.filter((s) => s.status === "warning").length;
-        const critical = rows.filter((s) => s.status === "critical").length;
-        const avgUptime =
-          Math.round(
-            (rows.reduce((a, s) => a + s.uptime, 0) / rows.length) * 100,
-          ) / 100;
-        const avgLatency = Math.round(
-          rows.reduce((a, s) => a + s.avgLatency, 0) / rows.length,
+        const metricsList = await Promise.allSettled(
+          raw.map((s) => fetchRealMetrics(s.id)),
         );
-        setStats({
-          totalServices: rows.length,
-          avgUptime,
-          avgLatency,
-          avgErrorRate: 0,
-          activeIncidents: critical,
-          healthyCount: healthy,
-          warningCount: warning,
-          criticalCount: critical,
+
+        const rows: ServiceRow[] = raw.map((svc, i) => {
+          const m = metricsList[i];
+          const metrics: Partial<ServiceMetrics> =
+            m.status === "fulfilled" ? m.value : {};
+          return {
+            id: svc.id,
+            name: svc.name,
+            status: metrics.status ?? "unknown",
+            uptime: metrics.uptime ?? 0,
+            avgLatency: metrics.avgLatency ?? 0,
+          };
         });
+
+        setServices(rows);
+
+        const colors = ["#818cf8", "#6366f1", "#a5b4fc", "#a1a1aa"];
+        const series: LatencySeries[] = metricsList
+          .map((m, i) => {
+            if (m.status !== "fulfilled") return null;
+            const ts = m.value.timeSeries?.latency;
+            if (!ts || ts.length === 0) return null;
+            return {
+              label: raw[i].name,
+              color: colors[i % colors.length],
+              data: ts,
+            };
+          })
+          .filter((s): s is LatencySeries => s !== null);
+        setLatencyData(series);
+
+        if (rows.length > 0) {
+          const healthy = rows.filter((s) => s.status === "healthy").length;
+          const warning = rows.filter((s) => s.status === "warning").length;
+          const critical = rows.filter((s) => s.status === "critical").length;
+          const avgUptime =
+            Math.round(
+              (rows.reduce((a, s) => a + s.uptime, 0) / rows.length) * 100,
+            ) / 100;
+          const avgLatency = Math.round(
+            rows.reduce((a, s) => a + s.avgLatency, 0) / rows.length,
+          );
+          setStats({
+            totalServices: rows.length,
+            avgUptime,
+            avgLatency,
+            avgErrorRate: 0,
+            activeIncidents: critical,
+            healthyCount: healthy,
+            warningCount: warning,
+            criticalCount: critical,
+          });
+        }
+      } catch {
+        // Backend not reachable
       }
-    } catch {
-      // Backend not reachable
+
+      setLoading(false);
     }
 
-    setLoading(false);
-  }
+    void load();
+  }, []);
 
   const chartData =
     latencyData.length > 0
@@ -224,18 +212,13 @@ export default function DashboardPage() {
       />
 
       <section className="p-8 space-y-8 max-w-[1600px] mx-auto w-full">
-        {/* ── Stats Row with MagicCard ─────────────────────── */}
+        {/* ── Service metrics ─────────────────────── */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Services Count */}
-          <MagicCard
-            className="rounded-xl"
-            gradientFrom="#818cf8"
-            gradientTo="#6366f1"
-            gradientColor="#1a1a2e"
-          >
+          <div className="metric-card rounded-xl">
             <div className="p-5">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-medium text-[#52525b]">Services</span>
+                <span className="text-xs font-medium text-zinc-400">Services</span>
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#818cf8]/10">
                   <IconServer className="h-4 w-4 text-[#818cf8]" />
                 </div>
@@ -244,7 +227,7 @@ export default function DashboardPage() {
                 {loading ? (
                   <span className="inline-block h-7 w-14 animate-pulse rounded bg-[#18181b]" />
                 ) : (
-                  <NumberTicker value={stats?.totalServices ?? 0} />
+                  stats?.totalServices ?? 0
                 )}
               </span>
               {!loading && (
@@ -254,18 +237,13 @@ export default function DashboardPage() {
                 </p>
               )}
             </div>
-          </MagicCard>
+          </div>
 
           {/* Avg Uptime */}
-          <MagicCard
-            className="rounded-xl"
-            gradientFrom="#34d399"
-            gradientTo="#059669"
-            gradientColor="#0a1f1a"
-          >
+          <div className="metric-card rounded-xl">
             <div className="p-5">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-medium text-[#52525b]">Avg Uptime</span>
+                <span className="text-xs font-medium text-zinc-400">Avg Uptime</span>
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#34d399]/10">
                   <IconHeartbeat className="h-4 w-4 text-[#34d399]" />
                 </div>
@@ -275,7 +253,7 @@ export default function DashboardPage() {
                   {loading ? (
                     <span className="inline-block h-7 w-14 animate-pulse rounded bg-[#18181b]" />
                   ) : (
-                    <NumberTicker value={stats?.avgUptime ?? 0} decimalPlaces={2} />
+                    (stats?.avgUptime ?? 0).toFixed(2)
                   )}
                 </span>
                 {!loading && <span className="text-sm text-[#a1a1aa]">%</span>}
@@ -287,18 +265,13 @@ export default function DashboardPage() {
                 />
               </div>
             </div>
-          </MagicCard>
+          </div>
 
           {/* Avg Latency */}
-          <MagicCard
-            className="rounded-xl"
-            gradientFrom="#60a5fa"
-            gradientTo="#3b82f6"
-            gradientColor="#0a1628"
-          >
+          <div className="metric-card rounded-xl">
             <div className="p-5">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-medium text-[#52525b]">Avg Latency</span>
+                <span className="text-xs font-medium text-zinc-400">Avg Latency</span>
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#60a5fa]/10">
                   <IconClock className="h-4 w-4 text-[#60a5fa]" />
                 </div>
@@ -308,7 +281,7 @@ export default function DashboardPage() {
                   {loading ? (
                     <span className="inline-block h-7 w-14 animate-pulse rounded bg-[#18181b]" />
                   ) : (
-                    <NumberTicker value={stats?.avgLatency ?? 0} />
+                    stats?.avgLatency ?? 0
                   )}
                 </span>
                 {!loading && <span className="text-sm text-[#a1a1aa]">ms</span>}
@@ -317,18 +290,13 @@ export default function DashboardPage() {
                 <p className="text-xs text-[#a1a1aa] mt-1">within threshold</p>
               )}
             </div>
-          </MagicCard>
+          </div>
 
           {/* Critical Issues */}
-          <MagicCard
-            className="rounded-xl"
-            gradientFrom="#f87171"
-            gradientTo="#ef4444"
-            gradientColor="#1f0a0a"
-          >
+          <div className="metric-card rounded-xl">
             <div className="p-5">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-medium text-[#52525b]">Critical</span>
+                <span className="text-xs font-medium text-zinc-400">Critical</span>
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#f87171]/10">
                   <IconAlertTriangle className="h-4 w-4 text-[#f87171]" />
                 </div>
@@ -337,7 +305,7 @@ export default function DashboardPage() {
                 {loading ? (
                   <span className="inline-block h-7 w-10 animate-pulse rounded bg-[#18181b]" />
                 ) : (
-                  <NumberTicker value={stats?.criticalCount ?? 0} />
+                  stats?.criticalCount ?? 0
                 )}
               </span>
               {!loading && (
@@ -346,27 +314,20 @@ export default function DashboardPage() {
                 </p>
               )}
             </div>
-          </MagicCard>
+          </div>
         </div>
 
         {/* ── Charts + AI Activity ─────────────────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Network Performance Chart with BorderBeam */}
+          {/* Network performance */}
           <div
             className="lg:col-span-2 relative rounded-xl bg-[#111113] p-6 overflow-hidden"
             style={{ border: '1px solid rgba(255, 255, 255, 0.06)' }}
           >
-            <BorderBeam
-              size={200}
-              duration={8}
-              colorFrom="#818cf8"
-              colorTo="#6366f1"
-              borderWidth={1}
-            />
             <div className="flex justify-between items-start mb-8">
               <div>
                 <h3 className="text-sm font-semibold text-white">Network Performance</h3>
-                <p className="text-xs text-[#52525b] mt-1">Latency over time</p>
+                <p className="text-xs text-zinc-400 mt-1">Latency over time</p>
               </div>
               <div className="flex gap-4">
                 {latencyData.slice(0, 2).map((s, i) => (
@@ -375,7 +336,7 @@ export default function DashboardPage() {
                       className="w-2 h-2 rounded-full"
                       style={{ backgroundColor: '#818cf8', opacity: i === 0 ? 1 : 0.4 }}
                     />
-                    <span className="text-[11px] text-[#71717a]">
+                    <span className="text-[11px] text-zinc-400">
                       {s.label.length > 12 ? s.label.substring(0, 12) : s.label}
                     </span>
                   </div>
@@ -384,11 +345,11 @@ export default function DashboardPage() {
                   <>
                     <div className="flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-[#818cf8]" />
-                      <span className="text-[11px] text-[#71717a]">Primary</span>
+                      <span className="text-[11px] text-zinc-400">Primary</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-[#818cf8]/40" />
-                      <span className="text-[11px] text-[#71717a]">Secondary</span>
+                      <span className="text-[11px] text-zinc-400">Secondary</span>
                     </div>
                   </>
                 )}
@@ -443,6 +404,7 @@ export default function DashboardPage() {
                   />
                   {latencyData.map((s, i) => (
                     <Area
+                      isAnimationActive={false}
                       key={s.label}
                       type="monotone"
                       dataKey={s.label}
@@ -487,7 +449,7 @@ export default function DashboardPage() {
                       <p className="text-xs font-medium text-[#e4e4e7] line-clamp-2 leading-relaxed">
                         {a.message}
                       </p>
-                      <span className="text-[10px] text-[#52525b] mt-1 block">
+                      <span className="text-[10px] text-zinc-400 mt-1 block">
                         {a.serviceName} · {timeAgo(a.timestamp)}
                       </span>
                     </div>
@@ -497,7 +459,7 @@ export default function DashboardPage() {
             )}
             <Link
               href="/dashboard/insights"
-              className="w-full mt-4 py-2.5 text-center text-xs font-medium text-[#71717a] hover:text-[#818cf8] transition-all rounded-lg block hover:bg-[#818cf8]/5"
+              className="w-full mt-4 py-2.5 text-center text-xs font-medium text-zinc-400 hover:text-[#818cf8] transition-all rounded-lg block hover:bg-[#818cf8]/5"
               style={{ border: '1px solid rgba(255, 255, 255, 0.06)' }}
             >
               View all activity
@@ -518,7 +480,7 @@ export default function DashboardPage() {
             <h3 className="text-sm font-semibold text-white">Services</h3>
             <Link
               href="/dashboard/services"
-              className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#71717a] hover:text-white transition-colors hover:bg-[#18181b]"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-white transition-colors hover:bg-[#18181b]"
             >
               View all
               <IconArrowRight className="inline h-3 w-3 ml-1" />
@@ -532,7 +494,7 @@ export default function DashboardPage() {
               ))}
             </div>
           ) : services.length === 0 ? (
-            <div className="flex flex-col items-center py-12 text-[#52525b]">
+            <div className="flex flex-col items-center py-12 text-zinc-400">
               <IconServer className="mb-2 h-6 w-6 opacity-40" />
               <p className="text-sm">No services registered</p>
             </div>
@@ -540,7 +502,7 @@ export default function DashboardPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead>
-                  <tr className="text-[11px] font-medium text-[#52525b]"
+                  <tr className="text-[11px] font-medium text-zinc-400"
                     style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)' }}
                   >
                     <th className="px-6 py-3 font-medium">Service</th>
@@ -555,14 +517,13 @@ export default function DashboardPage() {
                     return (
                       <tr
                         key={svc.id}
-                        className="hover:bg-[#18181b]/50 transition-colors cursor-pointer group"
+                        className="hover:bg-[#18181b]/50 transition-colors group"
                         style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.03)' }}
-                        onClick={() => window.location.href = `/dashboard/services/${svc.id}`}
                       >
                         <td className="px-6 py-4">
-                          <span className="text-sm font-medium text-[#e4e4e7] group-hover:text-white transition-colors">
+                          <Link href={`/dashboard/services/${svc.id}`} className="text-sm font-medium text-[#e4e4e7] hover:text-white hover:underline">
                             {svc.name}
-                          </span>
+                          </Link>
                         </td>
                         <td className="px-6 py-4">
                           <span className="inline-flex items-center gap-1.5">

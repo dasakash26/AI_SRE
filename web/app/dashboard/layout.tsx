@@ -3,7 +3,6 @@
 import { Sidebar } from "@/components/sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { useAppStore } from "@/lib/store";
-import { motion } from "framer-motion";
 
 export default function DashboardLayout({
   children,
@@ -13,17 +12,12 @@ export default function DashboardLayout({
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
 
   return (
-    <div className="flex min-h-screen" style={{ backgroundColor: '#09090b' }}>
+    <div data-sidebar-collapsed={sidebarCollapsed} className="dashboard-shell flex min-h-screen" style={{ backgroundColor: '#09090b' }}>
       <Sidebar />
       <CommandPalette />
-      <motion.main
-        initial={false}
-        animate={{ marginLeft: sidebarCollapsed ? 72 : 240 }}
-        transition={{ duration: 0.2, ease: "easeInOut" }}
-        className="flex-1"
-      >
+      <main className="dashboard-main min-w-0 flex-1">
         {children}
-      </motion.main>
+      </main>
     </div>
   );
 }
