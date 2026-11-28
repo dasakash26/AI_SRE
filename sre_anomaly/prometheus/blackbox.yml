@@ -5,5 +5,5 @@ modules:
     http:
       valid_status_codes: []
       method: GET
-      no_follow_redirects: false
+      follow_redirects: false
       preferred_ip_protocol: "ip4"

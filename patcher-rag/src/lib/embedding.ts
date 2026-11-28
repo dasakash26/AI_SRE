@@ -1,5 +1,7 @@
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
-import { pipeline, type FeatureExtractionPipeline } from "@huggingface/transformers";
+import { env, pipeline, type FeatureExtractionPipeline } from "@huggingface/transformers";
+
+env.cacheDir = process.env.TRANSFORMERS_CACHE ?? env.cacheDir;
 
 let extractor: FeatureExtractionPipeline | null = null;
 

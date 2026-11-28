@@ -73,8 +73,9 @@
 }
 
 @theme inline {
-    --font-sans: var(--font-sans);
-    --font-heading: var(--font-heading);
+    --font-sans: var(--font-geist-sans), ui-sans-serif, sans-serif;
+    --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+    --font-heading: var(--font-geist-mono), ui-monospace, monospace;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -113,48 +114,7 @@
     --radius-2xl: calc(var(--radius) * 1.8);
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
-    --animate-shimmer-slide: shimmer-slide var(--speed) ease-in-out infinite alternate;
-    --animate-spin-around: spin-around calc(var(--speed) * 2) infinite linear;
-  @keyframes shimmer-slide {
-  to {
-    transform: translate(calc(100cqw - 100%), 0);
-        }
-    }
-  @keyframes spin-around {
-  0% {
-    transform: translateZ(0) rotate(0);
-        }
-  15%, 35% {
-    transform: translateZ(0) rotate(90deg);
-        }
-  65%, 85% {
-    transform: translateZ(0) rotate(270deg);
-        }
-  100% {
-    transform: translateZ(0) rotate(360deg);
-        }
-    }
-  --animate-gradient: gradient 8s linear infinite
-;
-  @keyframes gradient {
-  to {
-    background-position: var(--bg-size, 300%) 0;
-        }
-    }
-  --animate-meteor: meteor 5s linear infinite;
-  @keyframes meteor {
-  0% {
-    transform: rotate(var(--angle)) translateX(0);
-    opacity: 1;
-        }
-  70% {
-    opacity: 1;
-        }
-  100% {
-    transform: rotate(var(--angle)) translateX(-500px);
-    opacity: 0;
-        }
-    }}
+}
 
 @layer base {
   * {
@@ -166,7 +126,7 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: 'Inter', var(--font-sans), sans-serif;
+    font-family: var(--font-sans);
     background-color: #09090b;
     color: #fafafa;
     min-height: 100vh;
@@ -244,41 +204,6 @@
   }
 }
 
-/* ─── Animations ─────────────────────────────────────────── */
-@keyframes float {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-6px); }
-}
-
-@keyframes pulse-glow {
-  0%, 100% { opacity: 0.4; }
-  50% { opacity: 1; }
-}
-
-@keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-
-@keyframes gradient-shift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
-.animate-float { animation: float 3s ease-in-out infinite; }
-.animate-pulse-glow { animation: pulse-glow 2s ease-in-out infinite; }
-.animate-gradient {
-  background-size: 200% 200%;
-  animation: gradient-shift 3s ease infinite;
-}
-
-.skeleton-shimmer {
-  background: linear-gradient(90deg, #18181b 25%, #27272a 50%, #18181b 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s ease-in-out infinite;
-}
-
 /* ─── Scrollbar ──────────────────────────────────────────── */
 ::-webkit-scrollbar {
   width: 6px;
@@ -310,4 +235,95 @@
   line-height: 1.6;
   white-space: pre;
   padding: 0 1rem;
+}
+
+.dashboard-shell {
+  --sidebar-width: 240px;
+}
+
+.dashboard-shell[data-sidebar-collapsed="true"] {
+  --sidebar-width: 72px;
+}
+
+.dashboard-sidebar {
+  width: var(--sidebar-width);
+}
+
+.dashboard-main {
+  margin-inline-start: var(--sidebar-width);
+}
+
+.auth-card,
+.metric-card {
+  border: 1px solid rgb(165 180 252 / 14%);
+}
+
+.metric-card {
+  background-color: #111113;
+}
+
+.metric-card:hover,
+.metric-card:focus-within,
+.auth-card:focus-within {
+  border-color: rgb(165 180 252 / 36%);
+}
+
+.status-signal,
+.auth-mark::after {
+  position: relative;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #a5b4fc;
+}
+
+.auth-mark::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 auto;
+  outline: 2px solid #09090b;
+}
+
+.status-signal::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid #a5b4fc;
+  border-radius: inherit;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .route-enter { animation: route-enter 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .panel-fade { animation: panel-fade 160ms ease-out; }
+  .status-signal::after { animation: signal-pulse 2.8s ease-out 2; }
+  .dashboard-sidebar { transition: width 200ms ease-in-out; }
+  .dashboard-main { transition: margin-inline-start 200ms ease-in-out; }
+  .auth-card, .metric-card { transition: border-color 160ms ease-out; }
+}
+
+@keyframes route-enter {
+  from { opacity: 0.65; translate: 0 5px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes panel-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes signal-pulse {
+  0% { opacity: 0.8; scale: 1; }
+  64%, 100% { opacity: 0; scale: 2.4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -1,3 +1,4 @@
+import { requestPatch } from "../utils/patcher";
 import prisma from '../../lib/db';
 import { fetchPrometheusMetrics } from '../utils/prometheus';
 import { analyzeMetrics, type MetricStats } from '../utils/ai';
@@ -135,12 +136,7 @@ export async function checkServiceForAnomalies(serviceId: string) {
       },
     });
 
-    const patcherUrl = process.env.PATCHER_URL ?? 'http://localhost:4000';
-    fetch(`${patcherUrl}/trigger`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ incidentId: incident.id }),
-    }).catch((err) => console.error('[Patcher] Trigger failed:', err));
+    await requestPatch(incident.id);
 
     
     await prisma.anomalyLog.create({

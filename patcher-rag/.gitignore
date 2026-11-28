@@ -35,3 +35,7 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 chroma-data/
 .processed_incidents
+
+/lib/prisma-client/
+
+/patch_reports/

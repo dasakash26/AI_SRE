@@ -6,3 +6,5 @@ dist
 *.log
 Dockerfile
 .dockerignore
+
+src/lib/prisma-client

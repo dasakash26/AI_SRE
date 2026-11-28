@@ -7,6 +7,9 @@ async function runExample() {
   
   const user = await prisma.user.create({
     data: {
+      id: crypto.randomUUID(),
+      name: 'Example User',
+      email: `example-${Date.now()}@example.com`,
       apiKey: `test-api-key-${Date.now()}`
     }
   });

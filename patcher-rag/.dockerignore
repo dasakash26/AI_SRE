@@ -1,0 +1,7 @@
+node_modules
+lib/prisma-client
+patch_reports
+.git
+.env
+.env.*
+*.log

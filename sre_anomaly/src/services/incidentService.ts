@@ -1,4 +1,6 @@
+import { requestPatch } from "../utils/patcher";
 import prisma from "../../lib/db";
+import type { Prisma } from "../lib/prisma-client";
 
 export class IncidentService {
   static async getIncidentsByServiceId(serviceId: string, userId: string) {
@@ -25,38 +27,11 @@ export class IncidentService {
       description?: string;
       type?: string;
       severity?: string;
-      details?: Record<string, unknown>;
+      details?: Prisma.InputJsonObject;
     }
   ) {
     const service = await prisma.service.findFirst({
       where: { id: data.serviceId, userId },
-    });
-    if (!service) return null;
-
-    return prisma.incident.create({
-      data: {
-        serviceId: data.serviceId,
-        title: data.title,
-        description: data.description,
-        type: data.type ?? "manual",
-        severity: data.severity ?? "MEDIUM",
-        details: (data.details ?? {}) as any,
-        patchStatus: "PENDING",
-      },
-      include: { service: { select: { name: true } } },
-    });
-  }
-
-  static async createIncidentNoAuth(data: {
-    serviceId: string;
-    title: string;
-    description?: string;
-    type?: string;
-    severity?: string;
-    details?: Record<string, unknown>;
-  }) {
-    const service = await prisma.service.findFirst({
-      where: { id: data.serviceId },
     });
     if (!service) return null;
 
@@ -67,19 +42,16 @@ export class IncidentService {
         description: data.description,
         type: data.type ?? "manual",
         severity: data.severity ?? "MEDIUM",
-        details: (data.details ?? {}) as any,
+        details: data.details ?? {},
         patchStatus: "PENDING",
       },
-      include: { service: { select: { name: true } } },
     });
 
-    const patcherUrl = process.env.PATCHER_URL ?? "http://localhost:4000";
-    fetch(`${patcherUrl}/trigger`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ incidentId: incident.id }),
-    }).catch((err) => console.error("[Patcher] Trigger failed:", err));
+    await requestPatch(incident.id);
 
-    return incident;
+    return prisma.incident.findUnique({
+      where: { id: incident.id },
+      include: { service: { select: { name: true } } },
+    });
   }
 }
